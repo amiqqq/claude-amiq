@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -1015,6 +1015,16 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
 window.__SL={hurtP:(b)=>{hurt(P,10,b,false)},st:()=>st,houses:()=>houses,H,hitFx,tv:()=>{const out=[];for(let i=0;i<TN;i++)if(tOn[i]){const q=i*12;out.push([tPos[q],tPos[q+1],tPos[q+2],tPos[q+9],tPos[q+10],tPos[q+11],tCol[i*16+15],tAge[i],tDur[i]].map(v=>+v.toFixed(2)));}return [out.slice(0,3),cam.position.toArray().map(v=>+v.toFixed(1))];},tr:tracer,tdbg:()=>{let n=0,mx=0;for(let i=0;i<TN;i++){if(tOn[i])n++;for(let k=3;k<16;k+=4)mx=Math.max(mx,tCol[i*16+k]);}return [n,mx,trM.visible,tg.index.count];},fg:()=>fg,covers,useHeal,get P(){return P},get actors(){return actors},startGame,A,cam,setGun,WD,switchW};
 applyQuality();requestAnimationFrame(loop);loadAll();
 }
+</script>
+<script>
+// スマホ：降下・もう一回・再開を押したときに全画面＋横向き固定にする
+(function(){if(!matchMedia('(pointer:coarse)').matches)return;
+ const fs=()=>{const d=document,e=d.documentElement;
+  if(!(d.fullscreenElement||d.webkitFullscreenElement)){const r=e.requestFullscreen||e.webkitRequestFullscreen;
+   if(r){try{const p=r.call(e,{navigationUI:'hide'});p&&p.catch&&p.catch(()=>{});}catch(_){}}}
+  try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(_){}};
+ ['goB','againB','resB'].forEach(id=>{const b=document.getElementById(id);b&&b.addEventListener('click',fs,true);});
+})();
 </script>
 <script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');</script>
 </body></html>
