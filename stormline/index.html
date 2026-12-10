@@ -636,7 +636,7 @@ function prepGun(gltf){const root=new T.Group(),s=gltf.scene;s.rotation.y=GUNYAW
  /* 床に置く銃用：1メッシュにした形をそのまま取り出す（インスタンス描画で種類ごとに描画1回） */
  w.updateMatrixWorld(true);s.traverse(o=>{if(o.isMesh&&!w.userData.geo)w.userData.geo=o.geometry.clone().applyMatrix4(o.matrixWorld);});return w;}
 function loadAll(){
- const ld=new T.GLTFLoader(),files=['models/Soldier.json','models/gun_ar.json','models/gun_sg.json','models/gun_sr.json','models/Soldier_lo.json','models/gun_smg.json','models/gun_dmr.json'],got=[0,0,0,0,0,0,0,0],tot=[1020301,279174,108668,249219,195794,199103,250658,972301];
+ const ld=new T.GLTFLoader(),files=['models/Soldier.json','models/gun_ar.json','models/gun_sg.json','models/gun_sr.json','models/Soldier_lo.json','models/gun_smg.json','models/gun_dmr.json'],got=[0,0,0,0,0,0,0,0],tot=[1020301,279174,108668,249219,195794,199103,250658,826345];
  /* ライフル系アニメ（Mixamo からダウンロード→Vanguard の骨の向きに合わせて変換済み） */
  const anP=new Promise((res,rej)=>new T.FileLoader().load('models/anims_sol.json',t=>{got[7]=tot[7];prog();res(JSON.parse(t));},e=>{got[7]=e.loaded||0;prog();},rej));
  /* 画像は<img>経由で読む（ページの安全設定でImageBitmapのfetchが止まる環境があるため） */
