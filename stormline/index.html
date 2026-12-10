@@ -32,6 +32,7 @@ button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 <canvas id="c"></canvas>
 
 <style>
+body:not(.pfon) #perf{display:none!important}
 #perf{top:10px;left:10px;background:var(--pan);border-radius:10px;padding:7px 10px;font:600 12px/1.45 Rubik,monospace;font-variant-numeric:tabular-nums;white-space:pre;text-shadow:none}
 #mapBox{top:10px;right:10px;width:150px;text-align:right}
 #mm{width:150px;height:150px;border-radius:14px;border:3px solid rgba(255,255,255,.85);display:block}
@@ -111,6 +112,8 @@ body.touch #tc{display:block}
 #joyK{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.75);transform:translate(-50%,-50%)}
 .tb{position:fixed;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(10,20,40,.45);font-weight:800;font-size:13px;color:#fff;touch-action:none;padding:0}
 #bFire{right:26px;bottom:128px;width:90px;height:90px;background:rgba(255,77,94,.55);font-size:15px}
+/* 左上の射撃ボタン（左手の人差し指で撃てる） */
+#bFire2{left:18px;top:16px;width:80px;height:80px;background:rgba(255,77,94,.55);font-size:15px}
 #bAim{right:134px;bottom:186px;width:62px;height:62px}
 #bAim.on{background:rgba(255,210,63,.6);color:#1a1300}
 #bJump{right:22px;bottom:24px;width:72px;height:72px}
@@ -124,13 +127,14 @@ body.touch #feed{top:176px;width:200px;font-size:12px}
 body.touch #hotbar{bottom:auto;top:10px}
 body.touch .slot{width:70px;height:50px}body.touch .slot b{font-size:15px}
 body.touch #pauseB{left:auto;right:132px;transform:none}
-body.touch #vitals{bottom:auto;top:96px;left:10px;width:170px}
+body.touch #vitals{bottom:auto;top:108px;left:10px;width:170px}
+body.touch #perf{top:auto;bottom:8px;left:50%;transform:translateX(-50%);pointer-events:none}
 body.touch #ammo{right:24px;bottom:226px;font-size:13px}body.touch #ammo b{font-size:28px}
 body.touch #toast{bottom:auto;top:40%}
 </style>
 <div id="tc">
  <div id="joyZ"></div><div id="lookZ"></div><div id="joyB"><div id="joyK"></div></div>
- <button class="tb" id="bFire">撃つ</button><button class="tb" id="bAim">ADS</button>
+ <button class="tb" id="bFire">撃つ</button><button class="tb" id="bFire2">撃つ</button><button class="tb" id="bAim">ADS</button>
  <button class="tb" id="bJump">ジャンプ</button><button class="tb" id="bCrouch">しゃがむ</button><button class="tb hidden" id="bSwap">持ち替え</button><button class="tb" id="bRel">リロード</button>
 </div>
 
@@ -166,6 +170,7 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(38px
  <div class="opt"><div>画質<small>描画解像度の倍率</small></div><div class="seg" id="sQ"></div></div>
  <div class="opt"><div>影<small>オフで描画コールがほぼ半分</small></div><div class="seg" id="sSh"></div></div>
  <div class="opt"><div>キャラモデル<small>仮モデルは軽さの比較用</small></div><div class="seg" id="sMd"></div></div>
+ <div class="opt"><div>性能表示<small>FPS・描画数などの計測パネル</small></div><div class="seg" id="sPf"></div></div>
  <button class="go" id="goB" disabled>降下する</button>
  <div id="ld">モデル読み込み中…<div><i id="ldB"></i></div></div>
  <p class="portrait">スマホは横向きがおすすめ</p>
@@ -173,7 +178,7 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(38px
  <p class="help">ボットの強さは体の色で分かる：<span class="tier" style="background:#b8bcc4"></span>灰（弱い）<span class="tier" style="background:#5fd35f"></span>緑<span class="tier" style="background:#a66bff"></span>紫<span class="tier" style="background:#ffc23d"></span>金（いちばん強い）。強いほど弾がよく当たり、撃たれると近くの遮蔽物に隠れる</p>
  <p class="cred">キャラ：Mixamo「Vanguard」（three.js サンプル同梱の Soldier。装甲をチーム色に塗り替え）・アニメ：Mixamo ライフル系7種・銃：Quaternius「Ultimate Gun Pack」（CC0）</p>
 </div></div>
-<div id="pause" class="ov hidden"><div class="card"><h1>一時停止</h1><button class="go" id="resB">再開</button><br><button class="go alt" id="quitB">メニューへ</button></div></div>
+<div id="pause" class="ov hidden"><div class="card"><h1>一時停止</h1><button class="go" id="resB">再開</button><br><button class="go alt" id="pfB">性能表示：オフ</button><br><button class="go alt" id="quitB">メニューへ</button></div></div>
 <div id="end" class="ov hidden"><div class="card"><h1 id="endT">勝利！</h1><p class="sub" id="endS"></p><div class="stats" id="endG"></div><button class="go" id="againB">もう一回</button><br><button class="go alt" id="menuB">設定に戻る</button></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -184,7 +189,7 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(38px
 const $=id=>document.getElementById(id),T=THREE;
 const touch=matchMedia('(pointer:coarse)').matches;
 if(touch)document.body.classList.add('touch');
-let S={bots:15,q:'mid',sh:1,md:1};
+let S={bots:15,q:'mid',sh:1,md:1,pf:0};
 try{Object.assign(S,JSON.parse(localStorage.getItem('stormline')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('stormline',JSON.stringify(S))}catch(e){}};
 
@@ -906,7 +911,7 @@ function drag(el,down,upf){let id=null,lx=0,ly=0;
  el.addEventListener('pointerdown',e=>{if(id!==null)return;id=e.pointerId;el.setPointerCapture(id);lx=e.clientX;ly=e.clientY;initAudio();down&&down();e.preventDefault();});
  el.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;tdx+=e.clientX-lx;tdy+=e.clientY-ly;lx=e.clientX;ly=e.clientY;});
  const u=e=>{if(e.pointerId!==id)return;id=null;upf&&upf();};el.addEventListener('pointerup',u);el.addEventListener('pointercancel',u);}
-drag($('lookZ'));drag($('bFire'),()=>tFire=true,()=>tFire=false);
+drag($('lookZ'));{let f1=false,f2=false;drag($('bFire'),()=>{f1=true;tFire=true;},()=>{f1=false;tFire=f2;});drag($('bFire2'),()=>{f2=true;tFire=true;},()=>{f2=false;tFire=f1;});}
 $('bAim').addEventListener('pointerdown',e=>{e.preventDefault();tAds=!tAds;$('bAim').classList.toggle('on',tAds);});
 $('bJump').addEventListener('pointerdown',e=>{e.preventDefault();tJump=true;});
 $('bCrouch').addEventListener('pointerdown',e=>{e.preventDefault();crouchPress();});
@@ -1218,6 +1223,9 @@ function seg(id,opts,key){const e=$(id);e.innerHTML=opts.map(o=>`<button data-v=
  e.onclick=ev=>{const b=ev.target.closest('button');if(!b)return;S[key]=isNaN(+b.dataset.v)?b.dataset.v:+b.dataset.v;set();save();};set();}
 seg('sBots',[[5,'5'],[10,'10'],[15,'15'],[25,'25'],[40,'40']],'bots');seg('sQ',[['low','低'],['mid','中'],['high','高']],'q');seg('sSh',[[1,'あり'],[0,'なし']],'sh');
 seg('sMd',[[1,'Vanguard'],[0,'仮モデル']],'md');
+/* 性能表示（左上の計測パネル）は普段は隠し、メニューか一時停止画面のボタンで出す */
+function pfApply(){document.body.classList.toggle('pfon',!!S.pf);$('pfB').textContent='性能表示：'+(S.pf?'オン':'オフ');if(segSet.pf)segSet.pf();}
+seg('sPf',[[1,'表示'],[0,'非表示']],'pf');$('sPf').addEventListener('click',pfApply);$('pfB').onclick=()=>{S.pf=S.pf?0:1;save();pfApply();};pfApply();
 
 /* ---------- 性能計測 ---------- */
 const pf={n:0,t:performance.now(),up:0,rd:0,samples:[],calls:0,frames:0,an:0};
