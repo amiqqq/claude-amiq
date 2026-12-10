@@ -161,7 +161,7 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(38px
 </style>
 <div id="menu" class="ov"><div class="card">
  <h1>ストームライン</h1>
- <p class="sub">v1.3 エリア6か所・建築なしの性能テスト</p>
+ <p class="sub">v2.0 見た目を一新・建築なしの性能テスト</p>
  <div class="opt"><div>ボットの数<small>多いほど重くなる</small></div><div class="seg" id="sBots"></div></div>
  <div class="opt"><div>画質<small>描画解像度の倍率</small></div><div class="seg" id="sQ"></div></div>
  <div class="opt"><div>影<small>オフで描画コールがほぼ半分</small></div><div class="seg" id="sSh"></div></div>
@@ -171,7 +171,7 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(38px
  <p class="portrait">スマホは横向きがおすすめ</p>
  <p class="help"><b>PC</b> クリックで視点固定 ・ WASD 移動 ・ Shift ダッシュ ・ Space ジャンプ ・ C しゃがむ（ダッシュ中ならスライディング）・ 1〜3 回復アイテムを使う（撃つと中断）・ 左クリック 射撃 ・ 右クリック ADS（照準を覗く）・ R リロード ・ E 落ちている銃に持ち替え（銃は1本だけ）・ Esc 一時停止<br><b>スマホ</b> 左側ドラッグで移動 ・ 右側ドラッグで視点 ・ 撃つボタンは押したままドラッグで視点も動く</p>
  <p class="help">ボットの強さは体の色で分かる：<span class="tier" style="background:#b8bcc4"></span>灰（弱い）<span class="tier" style="background:#5fd35f"></span>緑<span class="tier" style="background:#a66bff"></span>紫<span class="tier" style="background:#ffc23d"></span>金（いちばん強い）。強いほど弾がよく当たり、撃たれると近くの遮蔽物に隠れる</p>
- <p class="cred">キャラ：Mixamo「X Bot」（three.js サンプル同梱版をトゥーン塗り）・アニメ：Mixamo ライフル系7種・銃：Quaternius「Ultimate Gun Pack」（CC0）</p>
+ <p class="cred">キャラ：Mixamo「Vanguard」（three.js サンプル同梱の Soldier。装甲をチーム色に塗り替え）・アニメ：Mixamo ライフル系7種・銃：Quaternius「Ultimate Gun Pack」（CC0）</p>
 </div></div>
 <div id="pause" class="ov hidden"><div class="card"><h1>一時停止</h1><button class="go" id="resB">再開</button><br><button class="go alt" id="quitB">メニューへ</button></div></div>
 <div id="end" class="ov hidden"><div class="card"><h1 id="endT">勝利！</h1><p class="sub" id="endS"></p><div class="stats" id="endG"></div><button class="go" id="againB">もう一回</button><br><button class="go alt" id="menuB">設定に戻る</button></div></div>
@@ -192,15 +192,148 @@ const save=()=>{try{localStorage.setItem('stormline',JSON.stringify(S))}catch(e)
 const cv=$('c');
 const ren=new T.WebGLRenderer({canvas:cv,antialias:!touch,powerPreference:'high-performance'});
 ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFShadowMap;
-const scene=new T.Scene(),SKY=0x8fd3ff;
+/* v2.0 見た目：色はsRGBの16進で書き、読み込み時に線形へ直す（光の計算を線形で行い、sRGBで出力して自然な陰影にする） */
+{const sh=T.Color.prototype.setHex;T.Color.prototype.setHex=function(h){sh.call(this,h);return this.convertSRGBToLinear();};}
+ren.outputEncoding=T.sRGBEncoding;
+const scene=new T.Scene(),SKY=0xbfe4f7;
 scene.background=new T.Color(SKY);scene.fog=new T.Fog(SKY,140,460);
 const cam=new T.PerspectiveCamera(78,1,.1,900);
-scene.add(new T.HemisphereLight(0xdff2ff,0x58733a,.8));
-const sun=new T.DirectionalLight(0xfff0d0,.9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+const hemi=new T.HemisphereLight(0xcfe8ff,0x6f8550,.85);scene.add(hemi);
+const sun=new T.DirectionalLight(0xffe7bf,1.9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
 Object.assign(sun.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:5,far:260});sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias=-.0006;scene.add(sun,sun.target);
 function resize(){ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();}
 addEventListener('resize',resize);
+
+/* ---------- v2.0 見た目の部品：ノイズ・手続きテクスチャ・空 ---------- */
+/* 周期つきのバリューノイズ（テクスチャの継ぎ目が出ないように p で折り返す） */
+const NZ=(()=>{const P=new Uint8Array(512);let s=7;for(let i=0;i<256;i++)P[i]=i;for(let i=255;i>0;i--){s=(s*16807)%2147483647;const j=s%(i+1);[P[i],P[j]]=[P[j],P[i]];}for(let i=0;i<256;i++)P[i+256]=P[i];
+ const h=(x,y)=>P[(P[x&255]+y)&255]/255,f=t=>t*t*(3-2*t);
+ const n=(x,y,p)=>{const xi=Math.floor(x),yi=Math.floor(y),u=f(x-xi),v=f(y-yi),m=k=>((k%p)+p)%p,a=h(m(xi),m(yi)),b=h(m(xi+1),m(yi)),c=h(m(xi),m(yi+1)),d=h(m(xi+1),m(yi+1));return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;};
+ return{n,fbm:(x,y,p,o=4)=>{let s=0,a=.5,t=0;for(let i=0;i<o;i++){s+=a*n(x,y,p);t+=a;x*=2;y*=2;p*=2;a*=.5;}return s/t;}};})();
+/* キャンバスに1画素ずつ描いてテクスチャにする。fn(u,v)→[r,g,b]（0〜255） */
+function pxTex(n,fn,o){const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n),d=im.data;
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const r=fn(i/n,j/n),k=(j*n+i)*4;d[k]=r[0];d[k+1]=r[1];d[k+2]=r[2];d[k+3]=r[3]==null?255:r[3];}
+ x.putImageData(im,0,0);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=T.sRGBEncoding;t.anisotropy=Math.min(4,ren.capabilities.getMaxAnisotropy());
+ if(o&&o.nomip){t.generateMipmaps=false;t.minFilter=T.LinearFilter;}return t;}
+const cl=(v)=>v<0?0:v>255?255:v,g3=v=>[cl(v),cl(v),cl(v)];
+/* 素材ごとのテクスチャ（ほぼ白〜灰色。色はインスタンスごとの色を掛けて付ける） */
+const TX={
+ /* 漆喰の壁：やわらかいムラ */
+ plaster:pxTex(128,(u,v)=>g3(222+NZ.fbm(u*8,v*8,8)*40-20+NZ.n(u*64,v*64,64)*10)),
+ /* 木の板：横向きの板（1枚約25cm）と継ぎ目、木目 */
+ wood:pxTex(128,(u,v)=>{const b=Math.floor(v*4),fv=v*4-b,seam=fv<.06?-70:fv>.94?-25:0,off=(b*37%7)/7,g=NZ.fbm(u*2+off*3,v*40,2*1)*0,gr=NZ.n(u*3+b*5.3,fv*12,999)*26+NZ.n(u*40,v*4+b,40)*14,end=((u+off)%.5)<.012?-55:0;return g3(210+gr+seam+end-20);}),
+ /* 木箱：枠のある板（面ごとに0〜1で貼る） */
+ crate:pxTex(128,(u,v)=>{const e=Math.min(u,v,1-u,1-v),fr=e<.1,dg=Math.abs(u-v)<.07||Math.abs(u+v-1)<.07,pl=Math.floor(v*5),fv=v*5-pl;let c=fr||dg?230:195;if(!fr&&!dg&&(fv<.05||fv>.95))c-=60;if(fr&&e>.088)c-=40;
+  if(dg&&!fr&&(Math.abs(Math.abs(u-v)-.07)<.012||Math.abs(Math.abs(u+v-1)-.07)<.012))c-=45;return g3(c+NZ.n(u*6+pl*3,v*60,999)*24-12);}),
+ /* 屋根瓦：ずらして並べた瓦（1段約33cm） */
+ shingle:pxTex(128,(u,v)=>{const r=Math.floor(v*6),fv=v*6-r,uu=u*6+(r%2)*.5,fu=uu-Math.floor(uu);let c=205-fv*55;if(fu<.05||fu>.95)c-=50;if(fv>.9)c=120;return g3(c+NZ.n(Math.floor(uu)*3.1+r*7,r*1.3,999)*30-15);}),
+ /* コンクリート：ムラと型枠の目地 */
+ concrete:pxTex(128,(u,v)=>{let c=205+NZ.fbm(u*6,v*6,6,5)*36-18;if(u<.012||v<.012)c-=38;if(NZ.n(u*50,v*50,50)>.82)c-=22;return g3(c);}),
+ /* 波板（コンテナ・倉庫）：縦の凹凸 */
+ corr:pxTex(128,(u,v)=>{const w=Math.sin(u*Math.PI*2*10);let c=196+w*30+NZ.fbm(u*4,v*4,4)*24-12;if(v>.985)c-=50;return g3(c);}),
+ /* 石積み：大きめの石ブロック */
+ stone:pxTex(128,(u,v)=>{const r=Math.floor(v*4),fv=v*4-r,uu=u*2+(r%2)*.5,fu=uu-Math.floor(uu),m=Math.min(fv,1-fv)*.25,mu=Math.min(fu,1-fu)*.5,e=Math.min(m,mu);
+  let c=212+NZ.n(Math.floor(uu)*4.7+r*9.1,r,999)*30-15+NZ.fbm(u*8,v*8,8)*30-15;if(e<.012)c=118;else if(e<.03)c-=24*(1-(e-.012)/.018);return g3(c);}),
+ /* アスファルト：細かい粒 */
+ asphalt:pxTex(128,(u,v)=>g3(190+NZ.n(u*90,v*90,90)*40-20+NZ.fbm(u*4,v*4,4)*30-15)),
+ /* 敷石・歩道：四角いタイル */
+ paving:pxTex(128,(u,v)=>{const fu=(u*4)%1,fv=(v*4)%1;let c=212+NZ.n(Math.floor(u*4)*3+Math.floor(v*4)*11,1,999)*24-12+NZ.n(u*60,v*60,60)*12;if(fu<.05||fv<.05)c-=55;return g3(c);}),
+ /* 土のう：丸い袋を積んだ段 */
+ sandbag:pxTex(128,(u,v)=>{const r=Math.floor(v*4),fv=v*4-r,uu=u*2+(r%2)*.5,fu=uu-Math.floor(uu),b=Math.sin(fv*Math.PI)*Math.pow(Math.sin(fu*Math.PI),.5);return g3(120+b*110+NZ.n(u*40,v*40,40)*16);}),
+ /* 畑の土：畝の筋 */
+ soil:pxTex(128,(u,v)=>g3(185+Math.sin(v*Math.PI*2*6)*28+NZ.fbm(u*8,v*8,8)*40-20)),
+ /* 金属板：パネルとリベット */
+ metal:pxTex(128,(u,v)=>{const fu=(u*2)%1,fv=(v*2)%1;let c=200+NZ.fbm(u*4,v*4,4)*26-13;if(fu<.02||fv<.02)c-=50;const ru=Math.min(fu,1-fu),rv=Math.min(fv,1-fv);if(ru<.06&&rv<.06&&Math.hypot(ru-.035,rv-.035)<.015)c+=30;return g3(c);}),
+ /* 生け垣・葉っぱ：葉のかたまり */
+ leaf:pxTex(128,(u,v)=>g3(170+NZ.fbm(u*10,v*10,10,4)*110-40+NZ.n(u*40,v*40,40)*20)),
+ /* 木の幹：縦の筋 */
+ bark:pxTex(64,(u,v)=>g3(185+NZ.fbm(u*16,v*2,16)*90-45)),
+ /* 何も貼らない素材用 */
+ plain:pxTex(4,()=>[255,255,255]),
+ /* 平らな屋根：防水シートの継ぎ目 */
+ roofm:pxTex(128,(u,v)=>{let c=200+NZ.fbm(u*6,v*6,6)*30-15;if((v*3)%1<.03)c-=40;return g3(c);})};
+
+/* 空：上は濃い青、地平線は明るい水色。太陽のまわりを明るくし、ふわっとした雲を流す */
+const SKYD=(()=>{const W=512,Hc=128,c=document.createElement('canvas');c.width=W;c.height=Hc;const x=c.getContext('2d'),im=x.createImageData(W,Hc),d=im.data;
+ for(let j=0;j<Hc;j++)for(let i=0;i<W;i++){const u=i/W,v=j/Hc,k=(j*W+i)*4;
+  const n=NZ.fbm(u*8,v*2.2+.3,8,5),fade=Math.min(1,v*6)*Math.min(1,(1-v)*2.4),cov=Math.max(0,(n-.5)*3.2)*fade,a=Math.min(1,cov);
+  const sh=Math.max(0,Math.min(1,NZ.fbm(u*8,v*2.2+.36,8,5)*2-n*2+.6));const b=200+55*sh;d[k]=b;d[k+1]=b;d[k+2]=Math.min(255,b+12);d[k+3]=a*255;}
+ x.putImageData(im,0,0);const t=new T.CanvasTexture(c);t.wrapS=T.RepeatWrapping;t.encoding=T.sRGBEncoding;
+ const m=new T.ShaderMaterial({uniforms:{top:{value:new T.Color(0x3d8be6)},hor:{value:new T.Color(SKY)},sunC:{value:new T.Color(0xfff2d6)},sunD:{value:new T.Vector3(.45,.75,.35).normalize()},cl:{value:t},tm:{value:0}},
+  vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform vec3 top,hor,sunC,sunD;uniform sampler2D cl;uniform float tm;varying vec3 vD;
+  void main(){vec3 d=normalize(vD);float h=max(d.y,0.);vec3 c=mix(hor,top,pow(h,.5));if(d.y<0.)c=hor*.92;
+   float s=max(dot(d,sunD),0.);c+=sunC*(pow(s,800.)*6.+pow(s,10.)*.18);
+   float v=h/.42;if(v<1.){vec4 k=texture2D(cl,vec2(atan(d.z,d.x)/6.2832+.5+tm,v));c=mix(c,k.rgb*(1.+pow(s,6.)*.5),k.a*.92);}
+   gl_FragColor=vec4(c,1.);
+   #include <tonemapping_fragment>
+   #include <encodings_fragment>
+  }`,side:T.BackSide,depthWrite:false,fog:false});
+ const s=new T.Mesh(new T.SphereGeometry(1,32,16),m);s.renderOrder=-10;s.frustumCulled=false;scene.add(s);return s;})();
+scene.background=null;
+/* 風で揺れる草木のための時間 */
+const VZ={t:{value:0},tick(t){this.t.value=t;}};
+
+/* 形をまとめて1つにする（頂点色つき）。parts=[[形, 色, 行列]] */
+function mergeG(parts){let n=0;const P=[],N=[],C=[],c=new T.Color();for(const[g0,col,mx]of parts){const g=g0.index?g0.toNonIndexed():g0.clone();if(mx)g.applyMatrix4(mx);
+ const p=g.attributes.position,nm=g.attributes.normal;c.setHex(col);for(let i=0;i<p.count;i++){P.push(p.getX(i),p.getY(i),p.getZ(i));N.push(nm.getX(i),nm.getY(i),nm.getZ(i));C.push(c.r,c.g,c.b);}}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));return g;}
+/* 建物・小物の材質：テクスチャは世界座標で貼る（箱を伸ばしても模様が伸びない）。
+   角を少し明るくして面取りしたように見せ、地面に近い所を暗くして接地感を出す（AO風） */
+function boxMat(map,o){o=o||{};const m=new T.MeshLambertMaterial({map,vertexColors:!!o.vc});const U={uSc:{value:o.sc||1},uBev:{value:o.bev==null?.16:o.bev},uAO:{value:o.ao==null?1:o.ao}};
+ m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);if(o.wind)sh.uniforms.uT=VZ.t;
+  sh.vertexShader='attribute float aG;varying float vG;varying vec3 vBW,vBN,vBL,vBS,vBC;\n'+(o.wind?'uniform float uT;\n':'')+sh.vertexShader
+   .replace('#include <begin_vertex>','#include <begin_vertex>\n'+(o.wind?`#ifdef USE_INSTANCING
+ {vec3 ip=instanceMatrix[3].xyz;float w=max(position.y,0.)*.06;transformed.x+=sin(uT*1.7+ip.x*.13+ip.z*.07)*w;transformed.z+=cos(uT*1.3+ip.z*.11)*w*.7;}
+#endif
+`:''))
+   .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+#ifdef USE_INSTANCING
+ mat4 bm_=modelMatrix*instanceMatrix;
+#else
+ mat4 bm_=modelMatrix;
+#endif
+ vBW=(bm_*vec4(transformed,1.)).xyz;vBN=normalize(mat3(bm_)*objectNormal);vBL=transformed;vBS=vec3(length(bm_[0].xyz),length(bm_[1].xyz),length(bm_[2].xyz));vBC=bm_[3].xyz;vG=aG;`);
+  sh.fragmentShader='uniform float uSc,uBev,uAO;varying float vG;varying vec3 vBW,vBN,vBL,vBS,vBC;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+ vec3 an=abs(vBN);vec2 tuv;
+ ${o.mode===1?'tuv=an.x>.5?vBL.zy+.5:(an.z>.5?vBL.xy+.5:vBL.xz+.5);':o.mode===2?'tuv=vec2(vBL.x*vBS.x,vBL.y*vBS.y*1.25)*uSc;':'tuv=(an.x>.5?vBW.zy:(an.z>.5?vBW.xy:vBW.xz))*uSc;'}
+ vec4 texelColor=mapTexelToLinear(texture2D(map,tuv));diffuseColor*=texelColor;
+ vec3 dm=(.5-abs(vBL))*vBS;float e=dm.x+dm.y+dm.z-max(dm.x,max(dm.y,dm.z))-min(dm.x,min(dm.y,dm.z));
+ diffuseColor.rgb*=1.+uBev*(1.-smoothstep(0.,.09,e));
+ diffuseColor.rgb*=mix(1.,.5+.5*smoothstep(-.15,1.2,vBW.y-vG),uAO);
+ diffuseColor.rgb*=.94+.1*fract(sin(dot(floor(vBC.xz*1.3+vBC.y),vec2(12.9898,78.233)))*43758.5453);`);};
+ m.customProgramCacheKey=()=>'box'+(o.mode||0)+(o.vc?'v':'')+(o.wind?'w':'');return m;}
+const BM={};
+[['plaster',{sc:.5}],['wood',{sc:1}],['crate',{mode:1,bev:.1}],['shingle',{mode:2,sc:.5,bev:0,ao:0}],['concrete',{sc:.33}],['corr',{sc:.5}],['stone',{sc:.5}],['asphalt',{sc:.25,bev:0,ao:0}],
+ ['paving',{sc:.5,bev:0,ao:0}],['sandbag',{sc:1.1}],['soil',{sc:.33,bev:0,ao:0}],['metal',{sc:.5}],['leaf',{sc:.6,bev:0}],['plain',{}],['roofm',{sc:.25,ao:0}],['trim',{bev:.1,ao:.4}]]
+ .forEach(([k,o])=>BM[k]=boxMat(TX[k==='trim'?'plain':k],o));
+/* 色→素材の対応（建物を作るコードはそのまま、色で素材を決める） */
+const MATK=new Map();{const S=(k,a)=>a.forEach(c=>MATK.set(c,k));
+ S('plaster',[0xf2e6d0,0xd9c3a5,0xbfd8e8,0xf0c9b8,0xd6e8c4,0xd5d0c5,0xc7a17a]);
+ S('roofm',[0xc0503a,0x4a6fa5,0x6a4a3a,0x2f8f7a,0x5a2a20,0x3e4a55,0x3d5566,0x4a3020,0x4a5560]);
+ S('wood',[0xb03a2e,0x8b5a2b,0x8b6a43,0x5a4630,0x7a5233,0x6b4a2b,0x5a3f28,0x2f6e31]);S('crate',[0xb5793a,0xa86d33]);S('sandbag',[0xc9a86a]);
+ S('concrete',[0xbdb8ad,0xb0aca2,0x9b9a95,0xb9b5ab,0xd9dde1,0xc9ccd1,0xd4d6da]);S('metal',[0x9aa3ad,0x55606a,0x6b7d8c,0xf2b705,0xe0a800,0x7d8790]);
+ S('corr',[0x8d99a6,0x6b8fa3,0xc0392b,0x2e86c1,0x27ae60,0xe67e22,0x7f8c8d,0x8e44ad]);S('stone',[0xc7ae7e,0xb39a6a,0xa58f60,0xd9c9a0,0xa65d48,0x9c968c]);
+ S('asphalt',[0x4a4d52]);S('paving',[0xc9c6bd,0xa3a7a8,0xcdbb8f]);S('soil',[0x8a5a32,0x8a6a45]);S('leaf',[0x3f8f3a]);S('trim',[0xf4efe6,0x7d5a3c,0x3b4652]);}
+/* 窓・ドアの枠（白い縁取り、窓台、雨戸）。ax=壁がX方向か、f0〜f1=壁の厚み */
+const roofs=[],gables=[],cars=[];
+function fbx(ax,a0,a1,u0,u1,f0,f1,col){ax?boxes.push([(a0+a1)/2,(u0+u1)/2,(f0+f1)/2,a1-a0,u1-u0,f1-f0,0,col]):boxes.push([(f0+f1)/2,(u0+u1)/2,(a0+a1)/2,f1-f0,u1-u0,a1-a0,0,col]);}
+function frames(ax,f0,f1,ops,y0,wc){const fw=.13,p0=f0-.07,p1=f1+.07,house=MATK.get(wc)==='plaster';
+ for(const[o0,o1,h0,h1]of ops){const door=h0<=y0+.01,tc=0xf4efe6;
+  fbx(ax,o0-fw,o0,door?y0:h0,h1,p0,p1,tc);fbx(ax,o1,o1+fw,door?y0:h0,h1,p0,p1,tc);fbx(ax,o0-fw,o1+fw,h1,h1+fw,p0,p1,tc);
+  if(!door){fbx(ax,o0-fw*1.6,o1+fw*1.6,h0-.11,h0,p0-.09,p1+.09,tc);
+   if(house&&o1-o0<2.2){const sc=((o0*7)|0)%2?0x3b4652:0x7d5a3c;fbx(ax,o0-.68,o0-.14,h0,h1,p0-.02,p1+.02,sc);fbx(ax,o1+.14,o1+.68,h0,h1,p0-.02,p1+.02,sc);}}}}
+/* 切妻屋根：棟は長い辺の向き。軒を出し、妻壁（三角の壁）は壁の色。当たり判定は平らな板＋棟の下の細い箱 */
+function roofG(X0,Z0,X1,Z1,top,rc,wc,chim){const w=X1-X0,d=Z1-Z0,alongX=w>=d,L=(alongX?w:d)+1.1,W=(alongX?d:w)+1.1,Hr=Math.min(W*.4,3.4),cx=(X0+X1)/2,cz=(Z0+Z1)/2,ry=alongX?0:Math.PI/2;
+ addBox(X0-.4,top,Z0-.4,X1+.4,top+.5,Z1+.4,null);
+ if(alongX)addBox(X0,top+.5,cz-W*.22,X1,top+Hr*.55,cz+W*.22,null,0);else addBox(cx-W*.22,top+.5,Z0,cx+W*.22,top+Hr*.55,Z1,null,0);
+ roofs.push([cx,top-.05,cz,L,Hr,W,ry,rc]);gables.push([cx,top-.05,cz,(alongX?w:d)-.02,Hr*(1-1.15/W),W-1.1-.02,ry,wc]);
+ if(chim){const s=alongX?1:-1,px=alongX?cx+w*.22:cx+W*.18,pz=alongX?cz+W*.18:cz+d*.22;boxes.push([px,top+Hr*.62,pz,.75,Hr*1.1,.75,0,0xa65d48]);boxes.push([px,top+Hr*1.18,pz,.92,.16,.92,0,0x9c968c]);}}
+/* 屋根の形（単位）：棟がX方向。底はy=0、棟はy=1 */
+const ROOFGEO=(()=>{const g=new T.BufferGeometry(),v0=[-.5,0,-.5,.5,0,-.5,.5,1,0, -.5,0,-.5,.5,1,0,-.5,1,0, .5,0,.5,-.5,0,.5,-.5,1,0, .5,0,.5,-.5,1,0,.5,1,0, -.5,0,-.5,-.5,0,.5,.5,0,.5, -.5,0,-.5,.5,0,.5,.5,0,-.5],v=[];for(let i=0;i<v0.length;i+=9)v.push(...v0.slice(i,i+3),...v0.slice(i+6,i+9),...v0.slice(i+3,i+6));
+ g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.computeVertexNormals();g.setAttribute('uv',new T.Float32BufferAttribute(new Array(v.length/3*2).fill(0),2));return g;})();
+const GABLEGEO=(()=>{const g=new T.BufferGeometry(),v=[-.5,0,-.5,-.5,0,.5,-.5,1,0, .5,0,.5,.5,0,-.5,.5,1,0];g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.computeVertexNormals();g.setAttribute('uv',new T.Float32BufferAttribute(new Array(12).fill(0),2));return g;})();
 
 /* ---------- 地形 ---------- */
 const rnd=(()=>{let s=20261209;return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();
@@ -224,17 +357,23 @@ const MEAD=[{x:40,z:170,r:42},{x:-250,z:40,r:40},{x:270,z:40,r:30},{x:-150,z:-20
 ZONES.forEach(z=>z.h=Math.max(3,Hb(z.x,z.z)));
 function H(x,z){let h=Hb(x,z);for(const Z of ZONES){const d=Math.hypot(x-Z.x,z-Z.z);if(d<Z.r+25){const t=Math.min(1,(Z.r+25-d)/25),s=t*t*(3-2*t);h=h+(Z.h-h)*s;}}
  const cd=coastD(x,z);if(cd>=16)return h;const W=(Math.abs(x-HX)<58&&z<HZ-20)?6:18,f=Math.min(1,Math.max(0,(W-3-cd)/W)),s=f*f*(3-2*f);return h*(1-s)-3*s;}
-const tmpC=new T.Color(),tmpO=new T.Object3D();
-{const g=new T.PlaneGeometry(900,900,190,190);g.rotateX(-Math.PI/2);const p=g.attributes.position,cols=[];
- for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=H(x,z);p.setY(i,h);
+const tmpC=new T.Color(),tmpO=new T.Object3D(),tmpV=new T.Vector3();
+{const g=new T.PlaneGeometry(900,900,190,190);g.rotateX(-Math.PI/2);const p=g.attributes.position,uv=g.attributes.uv,cols=[];
+ /* v2.0：地面に草の細かい模様（世界座標で5mごとに繰り返し）を貼り、大きなムラで色を揺らす */
+ for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=H(x,z);p.setY(i,h);uv.setXY(i,x/5,z/5);
   let zc=null;for(const Z of ZONES){if(Z.rect?(Math.abs(x-Z.x)<Z.rect[0]+2&&Math.abs(z-Z.z)<Z.rect[1]+2):Math.hypot(x-Z.x,z-Z.z)<Z.r+6){zc=Z.gc;break;}}
-  const rg=regAt(x,z);if(zc==null&&rg){const q=[regAt(x+3,z),regAt(x-3,z),regAt(x,z+3),regAt(x,z-3)];if(q.some(v=>v&&v!==rg))zc=0xc4ad78; /* 地域の境目は土の道 */
-   else if(MEAD.some(m=>Math.hypot(x-m.x,z-m.z)<m.r+4))zc=0x7fcc52;else zc=REG[rg].c;}
-  if(coastD(x,z)<7)tmpC.setHex(0xe8d39a);else{tmpC.setHex(zc!=null?zc:0x6cbf4a);tmpC.offsetHSL((rnd()-.5)*.03,0,Math.max(-.05,Math.min(.04,(h-4.5)*.014)));}
+  const rg=regAt(x,z);if(zc==null&&rg){const q=[regAt(x+3,z),regAt(x-3,z),regAt(x,z+3),regAt(x,z-3)];if(q.some(v=>v&&v!==rg))zc=0xd1b47a; /* 地域の境目は土の道 */
+   else if(MEAD.some(m=>Math.hypot(x-m.x,z-m.z)<m.r+4))zc=0x8fd55a;else zc=REG[rg].c;}
+  const cd=coastD(x,z);if(cd<7)tmpC.setHex(cd<2?0xe9d7a4:0xf0dca6);else{tmpC.setHex(zc!=null?zc:0x6cbf4a);const mn=NZ.fbm(x*.012+50,z*.012+50,1e4,3)-.5;tmpC.offsetHSL(mn*.05,mn*.12,mn*.16+Math.max(-.05,Math.min(.04,(h-4.5)*.012)));}
+  if(cd>=7&&cd<10){const t=(cd-7)/3;tmpV.set(tmpC.r,tmpC.g,tmpC.b);tmpC.setHex(0xf0dca6);tmpC.r+=(tmpV.x-tmpC.r)*t;tmpC.g+=(tmpV.y-tmpC.g)*t;tmpC.b+=(tmpV.z-tmpC.b)*t;}
   cols.push(tmpC.r,tmpC.g,tmpC.b);}
  g.setAttribute('color',new T.Float32BufferAttribute(cols,3));g.computeVertexNormals();
- const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}));m.receiveShadow=true;scene.add(m);
- const w=new T.Mesh(new T.PlaneGeometry(3000,3000),new T.MeshLambertMaterial({color:0x2f9fd6}));w.rotation.x=-Math.PI/2;w.position.y=-.7;scene.add(w);}
+ TX.grass=pxTex(256,(u,v)=>{const b=NZ.n(u*120,v*30,120)*.6+NZ.n(u*60,v*90,60)*.4,m=NZ.fbm(u*6,v*6,6);return g3(205+b*50-25+m*40-20);});TX.grass.repeat.set(1,1);
+ const m=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,map:TX.grass}));m.receiveShadow=true;scene.add(m);
+ /* 海：少し透けて浅瀬の砂が見える。光の網目模様をゆっくり流す */
+ TX.water=pxTex(256,(u,v)=>{const a=NZ.fbm(u*5,v*5,5,3),b=NZ.fbm(u*5+3.3,v*5+1.7,5,3),c=1-Math.min(1,Math.abs(a-b)*9);return g3(200+Math.pow(c,3)*55);});TX.water.repeat.set(60,60);
+ const wm=new T.MeshLambertMaterial({color:0x3cc0e8,map:TX.water,transparent:true,opacity:.84,depthWrite:false});
+ const w=new T.Mesh(new T.PlaneGeometry(3000,3000),wm);w.rotation.x=-Math.PI/2;w.position.y=-.7;w.renderOrder=1;scene.add(w);VZ.water=TX.water;}
 
 /* ---------- 障害物（すべてAABB。インスタンス描画で1種類1ドローコール） ---------- */
 const obs=[],boxes=[],used=[],houses=[];
@@ -250,14 +389,14 @@ for(let i=0;i<18;i++){const s=spot(9,26,WH);if(!s)continue;const[x,z]=s,w=7+rnd(
  const y0=Math.min(H(X0,Z0),H(X1,Z0),H(X0,Z1),H(X1,Z1),hc)-1,top=hc+4.4,wc=WALL[i%5],rc=ROOF[i%4],dg=1.2;
  /* 壁を開口部（ドア・窓）で切って組み立てる。ドアは表・裏・左の3か所、窓は裏と右。中に木箱を1つ置いて屋内戦の遮蔽にする */
  const fl=hc,W2=(a0,a1,ax,f0,f1,ops)=>{ops.sort((p,q)=>p[0]-q[0]);let c=a0;const seg=(b0,b1,u0,u1)=>{if(b1-b0<.02||u1-u0<.02)return;ax?addBox(b0,u0,f0,b1,u1,f1,wc):addBox(f0,u0,b0,f1,u1,b1,wc);};
-  for(const[o0,o1,h0,h1]of ops){seg(c,o0,y0,top);seg(o0,o1,y0,h0);seg(o0,o1,h1,top);c=o1;}seg(c,a1,y0,top);};
+  for(const[o0,o1,h0,h1]of ops){seg(c,o0,y0,top);seg(o0,o1,y0,h0);seg(o0,o1,h1,top);c=o1;}seg(c,a1,y0,top);frames(ax,f0,f1,ops,y0,wc);};
  const door=(cc)=>[cc-dg,cc+dg,y0,fl+2.7],win=(cc)=>[cc-.8,cc+.8,fl+1.15,fl+2.3];
  W2(X0,X1,1,Z1-t,Z1,[door(x)]);
  W2(X0,X1,1,Z0,Z0+t,[door(x+w*.22),win(x-w*.22)]);
  W2(Z0+t,Z1-t,0,X0,X0+t,[door(z)]);
  W2(Z0+t,Z1-t,0,X1-t,X1,[win(z)]);
  {const cx=X1-1.3,cz=Z0+1.3,q=.65;addBox(cx-q,fl-.3,cz-q,cx+q,fl+1.1,cz+q,0xb5793a);}
- addBox(X0-.4,top,Z0-.4,X1+.4,top+.5,Z1+.4,rc);houses.push([X0,Z0,X1,Z1]);}
+ roofG(X0,Z0,X1,Z1,top,rc,wc,i%2===0);houses.push([X0,Z0,X1,Z1]);}
 for(let i=0;i<70;i++){const s=spot(1.4,12);if(!s)continue;const[x,z]=s,h=H(x,z),q=(1.2+rnd()*.35)/2;addBox(x-q,h-.3,z-q,x+q,h-.3+q*2,z+q,0xb5793a);}
 for(let i=0;i<32;i++){const s=spot(2.6,12);if(!s)continue;const[x,z]=s,h=H(x,z),rot=rnd()<.5,a=rot?.35:2.2,b=rot?2.2:.35;addBox(x-a,h-.5,z-b,x+a,h+1.6,z+b,0x9aa3ad);}
 /* 遮蔽物：高いコンクリート壁（立ったまま隠れる）と、低い土のうバリケード（しゃがむと隠れる）、木箱の山 */
@@ -267,12 +406,14 @@ for(let i=0;i<20;i++){const s=spot(2.2,12);if(!s)continue;const[x,z]=s,h=H(x,z)-
  addBox(x-1.4,h,z-q,x,h+1.4,z+q,0xb5793a);addBox(x,h,z-q,x+1.4,h+1.4,z+q,0xa86d33);addBox(x-.7,h+1.4,z-q,x+.7,h+2.8,z+q,0xb5793a);}
 /* 汎用の建物：壁を開口部で切って組み立てる。ops={N,S,W,E}（N=z小さい側）各[中心, 幅, 床からの下端, 上端] */
 const cyls=[],cones=[];
-function bld(X0,Z0,X1,Z1,hgt,wc,rc,ops,t=.5){const cx=(X0+X1)/2,cz=(Z0+Z1)/2,fl=H(cx,cz),y0=Math.min(H(X0,Z0),H(X1,Z0),H(X0,Z1),H(X1,Z1),fl)-1,top=fl+hgt;
+function bld(X0,Z0,X1,Z1,hgt,wc,rc,ops,t=.5,rs){if(rs==null)rs=Math.max(X1-X0,Z1-Z0)<20;const cx=(X0+X1)/2,cz=(Z0+Z1)/2,fl=H(cx,cz),y0=Math.min(H(X0,Z0),H(X1,Z0),H(X0,Z1),H(X1,Z1),fl)-1,top=fl+hgt;
  const W2=(a0,a1,ax,f0,f1,o)=>{const op=(o||[]).map(q=>[q[0]-q[1]/2,q[0]+q[1]/2,q[2]<=0?y0:fl+q[2],fl+q[3]]).sort((p,q)=>p[0]-q[0]);let c=a0;
   const seg=(b0,b1,u0,u1)=>{if(b1-b0<.02||u1-u0<.02)return;ax?addBox(b0,u0,f0,b1,u1,f1,wc):addBox(f0,u0,b0,f1,u1,b1,wc);};
-  for(const[o0,o1,h0,h1]of op){seg(c,o0,y0,top);seg(o0,o1,y0,h0);seg(o0,o1,h1,top);c=o1;}seg(c,a1,y0,top);};
+  for(const[o0,o1,h0,h1]of op){seg(c,o0,y0,top);seg(o0,o1,y0,h0);seg(o0,o1,h1,top);c=o1;}seg(c,a1,y0,top);frames(ax,f0,f1,op,y0,wc);};
  W2(X0,X1,1,Z0,Z0+t,ops.N);W2(X0,X1,1,Z1-t,Z1,ops.S);W2(Z0+t,Z1-t,0,X0,X0+t,ops.W);W2(Z0+t,Z1-t,0,X1-t,X1,ops.E);
- addBox(X0-.5,top,Z0-.5,X1+.5,top+.6,Z1+.5,rc);houses.push([X0,Z0,X1,Z1]);return fl;}
+ if(rs)roofG(X0,Z0,X1,Z1,top,rc,wc,MATK.get(wc)==='plaster'&&((X0*3)|0)%2===0);
+ else{addBox(X0-.5,top,Z0-.5,X1+.5,top+.6,Z1+.5,rc);const pc=0x9c968c,q=.35;vis(X0-.5,top+.6,Z0-.5,X1+.5,top+1.1,Z0-.5+q,pc);vis(X0-.5,top+.6,Z1+.5-q,X1+.5,top+1.1,Z1+.5,pc);vis(X0-.5,top+.6,Z0-.5+q,X0-.5+q,top+1.1,Z1+.5-q,pc);vis(X1+.5-q,top+.6,Z0-.5+q,X1+.5,top+1.1,Z1+.5-q,pc);}
+ houses.push([X0,Z0,X1,Z1]);return fl;}
 function cyl(x,z,r,h,col,cap){const y=H(x,z)-.5;cyls.push([x,y,z,r,h+.5,r,0,col]);const q=r*.82;addBox(x-q,y,z-q,x+q,y+h+.5,z+q,null);if(cap)cones.push([x,y+h+.5,z,r*1.05,r*.9,r*1.05,0,cap]);}
 const vis=(x0,y0,z0,x1,y1,z1,col)=>boxes.push([(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,x1-x0,y1-y0,z1-z0,0,col]); /* 見た目だけ（当たり判定なし） */
 /* ---- のどか農場：赤い納屋とサイロ、畑（作物の列）、柵、干し草、母屋、トラクター ---- */
@@ -322,7 +463,7 @@ const logs=[];
   const hy=H(cx,cz);if(hi%2===0)addBox(X0-1.5,hy-.3,cz+sz*(d/2+1.6)-.4,X0+3,hy+1,cz+sz*(d/2+1.6)+.4,0x3f8f3a);hi++;}
  const CAR=[0xd64541,0x2e86c1,0xf5f5f0,0x2c2c2c,0xf1c40f,0x27ae60];let ci=0;
  for(const[x,z,rot]of[[X-24,Zc-2.2,0],[X+18,Zc+2.2,0],[X+46,Zc-2.2,0],[X-2.2,Zc+24,1],[X+2.2,Zc-30,1],[X-2.2,Zc-50,1]]){const a=rot?.95:2.1,b=rot?2.1:.95,y=g;
-  addBox(x-a,y,z-b,x+a,y+1.15,z+b,CAR[ci%6]);const a2=rot?.85:1.1,b2=rot?1.1:.85;addBox(x-a2,y+1.15,z-b2,x+a2,y+1.9,z+b2,0x9fc3d6);ci++;}
+  addBox(x-a,y,z-b,x+a,y+1.15,z+b,null);const a2=rot?.85:1.1,b2=rot?1.1:.85;addBox(x-a2,y+1.15,z-b2,x+a2,y+1.9,z+b2,null);cars.push([x,y,z,rot?Math.PI/2:0,CAR[ci%6]]);ci++;}
  for(const[x,z]of[[X-8,Zc-8],[X+8,Zc+8],[X-24,Zc+7],[X+24,Zc-7],[X+7,Zc+30],[X-7,Zc-30],[X+48,Zc+7],[X-48,Zc-7]])cyl(x,z,.12,5.2,0x3a3f45,0xffe9a8);
  cyl(X+8.5,Zc-8.5,2.4,.9,0xb9b5ab);cyl(X+8.5,Zc-8.5,.5,2.2,0xb9b5ab,0x7fd3ff);}
 /* ---- しおかぜ港：岸壁、倉庫2棟、クレーン2基、コンテナ、桟橋3本、船2隻、灯台 ---- */
@@ -364,25 +505,67 @@ const logs=[];
 /* 野原の花 */
 {const FC=[0xffffff,0xffe14a,0xff8fb8,0xc9a2ff];let fi=0;for(const m of MEAD)for(let i=0;i<70;i++){const a=i*2.399,d=Math.sqrt((i+.5)/70)*m.r,x=m.x+Math.cos(a)*d,z=m.z+Math.sin(a)*d,y=H(x,z);vis(x-.18,y-.1,z-.18,x+.18,y+.3,z+.18,FC[fi++%4]);}}
 const boxGeo=new T.BoxGeometry(1,1,1);
-function inst(geo,list,shadow=true){const m=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),list.length);
+/* インスタンス描画。aG＝置いた場所の地面の高さ（AO用）。全インスタンスを囲む範囲を自分で計算する（見えない所は描かない判定が正しく働くように） */
+function inst(geo,list,shadow=true,mat){if(!list.length)return null;const g=new T.BufferGeometry();for(const k in geo.attributes)g.setAttribute(k,geo.attributes[k]);if(geo.index)g.setIndex(geo.index);
+ const aG=new Float32Array(list.length);const bb=new T.Box3();let ms=0;
+ list.forEach((e,i)=>{aG[i]=H(e[0],e[2]);bb.expandByPoint(tmpV.set(e[0],e[1],e[2]));ms=Math.max(ms,e[3],e[4],e[5]);});g.setAttribute('aG',new T.InstancedBufferAttribute(aG,1));
+ g.boundingSphere=bb.getBoundingSphere(new T.Sphere());g.boundingSphere.radius+=ms*1.8+2;
+ const m=new T.InstancedMesh(g,mat||BM.plain,list.length);
  list.forEach((e,i)=>{tmpO.position.set(e[0],e[1],e[2]);tmpO.rotation.set(0,e[6],0);tmpO.scale.set(e[3],e[4],e[5]);tmpO.updateMatrix();m.setMatrixAt(i,tmpO.matrix);m.setColorAt(i,tmpC.setHex(e[7]));});
  m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;}
-inst(boxGeo,boxes);
-{const cg2=new T.CylinderGeometry(1,1,1,14);cg2.translate(0,.5,0);inst(cg2,cyls);const co2=new T.ConeGeometry(1,1,14);co2.translate(0,.5,0);if(cones.length)inst(co2,cones);const lg=new T.CylinderGeometry(1,1,1,10);lg.rotateZ(Math.PI/2);if(logs.length)inst(lg,logs);}
-{const trunk=[],leaf1=[],leaf2=[],rocks=[];
- /* 木と岩は人が隠れられる太さ・大きさにした */
- for(let i=0;i<380;i++){const s=i<190?spot(1.9,9,[0,.55,.45,1,.35,.4,.2]):spot(1.9,9,[0,0,0,1,0,0,0]);if(!s)continue;const[x,z]=s,h=H(x,z),th=3+rnd()*1.6,k=1.15+rnd()*.6,ry=rnd()*6.28,lc=[0x3e9a3a,0x4fae3c,0x2f8a3f][i%3];
-  trunk.push([x,h-.3,z,2.6,th+.3,2.6,ry,0x7a5233]);leaf1.push([x,h+th*.62,z,2.4*k,3*k,2.4*k,ry,lc]);leaf2.push([x,h+th*.62+1.7*k,z,1.7*k,2.4*k,1.7*k,ry,lc]);
+/* 素材ごとに1回ずつ描く（色→素材の対応表で振り分け） */
+{const G={};for(const b of boxes){const k=MATK.get(b[7])||'plain';(G[k]||(G[k]=[])).push(b);}for(const k in G)inst(boxGeo,G[k],!/asphalt|paving|soil/.test(k),BM[k]);}
+inst(ROOFGEO,roofs,true,BM.shingle);inst(GABLEGEO,gables,true,BM.plaster);
+{const CM={};const cm=k=>CM[k]||(CM[k]=boxMat(TX[k],{sc:k==='stone'?.5:.33,bev:0}));
+ const cg2=new T.CylinderGeometry(1,1,1,18);cg2.translate(0,.5,0);const G={};for(const c of cyls){const k=MATK.get(c[7])||'plain';(G[k]||(G[k]=[])).push(c);}for(const k in G)inst(cg2,G[k],true,cm(k==='trim'?'plain':k));
+ const co2=new T.ConeGeometry(1,1,18);co2.translate(0,.5,0);inst(co2,cones,true,cm('metal'));
+ const lg=new T.CylinderGeometry(1,1,1,12);lg.rotateZ(Math.PI/2);inst(lg,logs,true,cm('wood'));}
+/* 車：丸みのある車体・窓・タイヤ・ライトを1つの形にまとめ、車体の色だけインスタンスごとに変える */
+{const B=(w,h,d,x,y,z)=>{const g=new T.BoxGeometry(w,h,d);g.translate(x,y,z);return g;},W=(x,z)=>{const g=new T.CylinderGeometry(.4,.4,.3,14);g.rotateX(Math.PI/2);g.translate(x,.4,z);return g;};
+ const cab=new T.BoxGeometry(2.1,.72,1.66,1,1,1);{const p=cab.attributes.position;for(let i=0;i<p.count;i++)if(p.getY(i)>0){p.setX(i,p.getX(i)*.82);p.setZ(i,p.getZ(i)*.9);}cab.computeVertexNormals();cab.translate(-.25,1.42,0);}
+ const P=[[B(4.2,.62,1.9,0,.72,0),0xffffff],[B(1.3,.18,1.82,1.35,1.1,0),0xffffff],[cab,0xffffff],[B(1.72,.46,1.7,-.25,1.38,0),0x26323f],[B(1.96,.42,1.4,-.25,1.36,0),0x26323f],
+  [B(4.3,.2,1.94,0,.42,0),0x3a3d42],[B(.08,.16,.36,2.12,.86,.62),0xfff6c8],[B(.08,.16,.36,2.12,.86,-.62),0xfff6c8],[B(.08,.14,.4,-2.12,.86,.6),0xe03a3a],[B(.08,.14,.4,-2.12,.86,-.6),0xe03a3a]];
+ for(const[x,z]of[[1.35,.86],[1.35,-.86],[-1.35,.86],[-1.35,-.86]]){P.push([W(x,z),0x1f2226]);const h=new T.CylinderGeometry(.2,.2,.32,10);h.rotateX(Math.PI/2);h.translate(x,.4,z);P.push([h,0xc9ced6]);}
+ const cg=mergeG(P.map(p=>[p[0],p[1]]));const cm=new T.MeshPhongMaterial({vertexColors:true,shininess:60,specular:0x555555});
+ const m=new T.InstancedMesh(cg,cm,cars.length);cars.forEach((c,i)=>{tmpO.position.set(c[0],c[1],c[2]);tmpO.rotation.set(0,c[3],0);tmpO.scale.set(1,1,1);tmpO.updateMatrix();m.setMatrixAt(i,tmpO.matrix);m.setColorAt(i,tmpC.setHex(c[4]));});
+ m.castShadow=true;m.receiveShadow=true;scene.add(m);}
+{const trunk=[],crownA=[],crownB=[],pines=[],rocks=[];
+ /* 木と岩は人が隠れられる太さ・大きさにした。v2.0：葉は丸いかたまりを重ねた形（風で揺れる）、森の一部は針葉樹 */
+ for(let i=0;i<380;i++){const s=i<190?spot(1.9,9,[0,.55,.45,1,.35,.4,.2]):spot(1.9,9,[0,0,0,1,0,0,0]);if(!s)continue;const[x,z]=s,h=H(x,z),th=3+rnd()*1.6,k=1.15+rnd()*.6,ry=rnd()*6.28,lc=[0x5fb83e,0x78c447,0x4aa63c][i%3];
+  const pine=i>=190&&i%3===0;trunk.push([x,h-.3,z,2.6,th+.3+(pine?1.2:0),2.6,ry,0x7a5233]);
+  if(pine)pines.push([x,h+th*.45,z,k*1.05,k*1.15,k*1.05,ry,[0x3f8f4a,0x4b9a50,0x357f42][i%3]]);else(i%2?crownA:crownB).push([x,h+th*.55,z,k,k,k,ry,lc]);
   obs.push([x-.62,h-1,z-.62,x+.62,h+th,z+.62,1],[x-1.7*k,h+th*.62,z-1.7*k,x+1.7*k,h+th*.62+3.9*k,z+1.7*k,0]);}
  {const Z=ZONES[5];for(let i=0;i<46;i++){const a=i*2.399,d=32+(i*13)%28,x=Z.x+Math.cos(a)*d,z=Z.z+Math.sin(a)*d;if(used.some(u=>Math.hypot(u[0]-x,u[1]-z)<u[2]+1.6&&!(u[0]===Z.x&&u[1]===Z.z)))continue;used.push([x,z,1.6]);
-  const h=H(x,z),th=4+rnd()*2,k=1.2+rnd()*.5,ry=rnd()*6.28,lc=[0x2f7a33,0x3a8a38,0x2a6e30][i%3];
-  trunk.push([x,h-.3,z,2.6,th+.3,2.6,ry,0x6b4a2b]);leaf1.push([x,h+th*.62,z,2.4*k,3*k,2.4*k,ry,lc]);leaf2.push([x,h+th*.62+1.7*k,z,1.7*k,2.4*k,1.7*k,ry,lc]);
+  const h=H(x,z),th=4+rnd()*2,k=1.2+rnd()*.5,ry=rnd()*6.28,lc=[0x4a9a3c,0x58a843,0x3f8f3a][i%3];
+  trunk.push([x,h-.3,z,2.6,th+.3,2.6,ry,0x6b4a2b]);if(i%2)pines.push([x,h+th*.45,z,k*1.05,k*1.15,k*1.05,ry,[0x3f8f4a,0x357f42][i%2]]);else crownA.push([x,h+th*.55,z,k,k,k,ry,lc]);
   obs.push([x-.62,h-1,z-.62,x+.62,h+th,z+.62,1],[x-1.7*k,h+th*.62,z-1.7*k,x+1.7*k,h+th*.62+3.9*k,z+1.7*k,0]);}}
  for(let i=0;i<80;i++){const s=spot(3,9);if(!s)continue;const[x,z]=s,h=H(x,z),k=1.8+rnd()*1.8;
-  rocks.push([x,h+.2*k,z,k,k*.75,k,rnd()*6.28,[0x9e9e96,0x8c8f8a,0xaaa79e][i%3]]);obs.push([x-.8*k,h-1,z-.8*k,x+.8*k,h+.85*k,z+.8*k,1]);}
- const tg=new T.CylinderGeometry(.22,.32,1,6);tg.translate(0,.5,0);
- const cg=new T.ConeGeometry(1,1,7);cg.translate(0,.5,0);
- inst(tg,trunk);inst(cg,leaf1);inst(cg,leaf2);inst(new T.DodecahedronGeometry(1,0),rocks);}
+  rocks.push([x,h+.05*k,z,k,k*.75,k,rnd()*6.28,[0xffffff,0xf0eee8,0xe2e4de][i%3]]);obs.push([x-.8*k,h-1,z-.8*k,x+.8*k,h+.85*k,z+.8*k,1]);}
+ /* 同じ位置の頂点の法線をそろえる（なめらかな陰影） */
+ const smooth=g=>{g.computeVertexNormals();const p=g.attributes.position,n=g.attributes.normal,M={};for(let i=0;i<p.count;i++){const k=Math.round(p.getX(i)*500)+','+Math.round(p.getY(i)*500)+','+Math.round(p.getZ(i)*500);(M[k]||(M[k]=[0,0,0,[]]));const e=M[k];e[0]+=n.getX(i);e[1]+=n.getY(i);e[2]+=n.getZ(i);e[3].push(i);}
+  for(const k in M){const e=M[k],l=Math.hypot(e[0],e[1],e[2])||1;for(const i of e[3])n.setXYZ(i,e[0]/l,e[1]/l,e[2]/l);}return g;};
+ const n3=(x,y,z,s)=>Math.sin(x*1.7*s+y*.9)*Math.cos(z*1.3*s-y*1.1)+.5*Math.sin(x*3.1*s+z*2.3*s+y*2.7);
+ /* 葉のかたまり：少しでこぼこした球を4つ重ね、下は暗く上は明るく */
+ const crown=seed=>{const parts=[];const B=[[0,1.05,0,1.3],[.75,1.65,.35,.98],[-.65,1.8,-.45,.92],[.05,2.45,-.05,.95]];
+  for(const[bx,by,bz,r]of B){const g=new T.IcosahedronGeometry(r,1),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),d=1+.1*n3(x+seed,y,z,2.2);p.setXYZ(i,x*d+bx,y*d*.92+by,z*d+bz);}parts.push(g);}
+  const g=mergeG(parts.map(q=>[q,0xffffff]));const p=g.attributes.position,c=g.attributes.color;
+  for(let i=0;i<p.count;i++){const y=p.getY(i),t=Math.min(1,Math.max(0,(y-.1)/3)),v=.5+.55*Math.pow(t,.8)+(p.getX(i)*.45+p.getZ(i)*.35)*.05;c.setXYZ(i,v,v*1.02,v*.92);}
+  g.computeVertexNormals();return smooth(g);};
+ /* 針葉樹：ぎざぎざの円すいを3段 */
+ const pineG=(()=>{const parts=[];[[0,1.7,1.9],[1.15,1.5,1.45],[2.15,1.3,1.0],[2.95,1.0,.55]].forEach(([y,hh,r],li)=>{const g=new T.ConeGeometry(r,hh,12,2,false);const p=g.attributes.position;
+   for(let i=0;i<p.count;i++){const yy=p.getY(i);if(yy<-hh/2+.01){const a=Math.atan2(p.getZ(i),p.getX(i)),j=1+.16*Math.sin(a*6+li);p.setX(i,p.getX(i)*j);p.setZ(i,p.getZ(i)*j);p.setY(i,yy-.18*(j-1)*3);}}
+   g.translate(0,y+hh/2,0);parts.push(g);});
+  const g=mergeG(parts.map(q=>[q,0xffffff])),p=g.attributes.position,c=g.attributes.color;
+  for(let i=0;i<p.count;i++){const y=p.getY(i),r=Math.hypot(p.getX(i),p.getZ(i)),v=.55+.12*y+.12*Math.min(1,r);c.setXYZ(i,v,v,v*.95);}g.computeVertexNormals();return g;})();
+ /* 岩：でこぼこの球を平たくし、上面に苔をのせる */
+ const rockG=(()=>{const g=new T.IcosahedronGeometry(1,2),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),d=1+.2*n3(x,y,z,1.6)+.07*n3(z*3,x*3,y*3,1);p.setXYZ(i,x*d,Math.max(-.35,y*d),z*d);}
+  smooth(g);const n=g.attributes.normal,c=new Float32Array(p.count*3);const a=new T.Color(0xb8b4aa),b=new T.Color(0x86ad55),cc=new T.Color();
+  for(let i=0;i<p.count;i++){const t=Math.max(0,Math.min(1,(n.getY(i)-.55)*3)),s=.78+.22*Math.max(0,p.getY(i));cc.copy(a).lerp(b,t).multiplyScalar(s);c[i*3]=cc.r;c[i*3+1]=cc.g;c[i*3+2]=cc.b;}
+  g.setAttribute('color',new T.BufferAttribute(c,3));return g;})();
+ const tg=new T.CylinderGeometry(.18,.3,1,8,3);{const p=tg.attributes.position;for(let i=0;i<p.count;i++){const y=p.getY(i),f=y<-.4?1.35:1;p.setX(i,p.getX(i)*f+Math.sin(y*3)*.03);p.setZ(i,p.getZ(i)*f);}tg.computeVertexNormals();}tg.translate(0,.5,0);
+ const LM=boxMat(TX.leaf,{bev:0,ao:0,wind:true,vc:true,sc:.7});
+ inst(tg,trunk,true,boxMat(TX.bark,{bev:0,sc:1}));inst(crown(0),crownA,true,LM);inst(crown(3.7),crownB,true,LM);inst(pineG,pines,true,LM);
+ inst(rockG,rocks,true,boxMat(TX.concrete,{bev:0,ao:.6,vc:true,sc:.5}));}
 /* 遮蔽地点：隠れられる高さ（約1m以上）の障害物の各面の外側に点を並べる。tall=立っても隠れる */
 const covers=[],CG={};
 {const inside=(x,z,gy)=>obs.some(b=>b[6]&&x>b[0]-.35&&x<b[3]+.35&&z>b[2]-.35&&z<b[5]+.35&&b[4]>gy+.4);
@@ -402,12 +585,49 @@ function rCyl(o,d,cx,cz,y0,y1,r){const ox=o[0]-cx,oz=o[2]-cz,a=d[0]*d[0]+d[2]*d[
 function los(a,e){const o=[a.pos.x,a.pos.y+1.6-.6*(a.crouchK||0),a.pos.z];let d=[e.pos.x-o[0],e.pos.y+1.3-.62*(e.crouchK||0)-o[1],e.pos.z-o[2]];const L=Math.hypot(d[0],d[1],d[2]);d=[d[0]/L,d[1]/L,d[2]/L];
  return rayObs(o,d,L)>=L-.4&&rTer(o,d,L)>=L-.4;}
 
+/* ---------- 草（v2.0）：プレイヤーのまわり約30mだけ、草の房を並べる。離れたら並べ直す ---------- */
+const OCC=new Uint8Array(760*600); /* 1mマス：建物・床・道があるところ（草を生やさない） */
+function occMark(x0,z0,x1,z1){const i0=Math.max(0,Math.floor(x0+380)),i1=Math.min(759,Math.floor(x1+380)),j0=Math.max(0,Math.floor(z0+300)),j1=Math.min(599,Math.floor(z1+300));for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)OCC[j*760+i]=1;}
+for(const b of obs){if(b[3]-b[0]>40||b[5]-b[2]>40)continue;const gy=H((b[0]+b[3])/2,(b[2]+b[5])/2);if(b[1]<gy+1&&b[4]>gy+.2)occMark(b[0]-.3,b[2]-.3,b[3]+.3,b[5]+.3);}
+for(const h of houses)occMark(h[0]-.6,h[1]-.6,h[2]+.6,h[3]+.6);
+for(const b of boxes){const k=MATK.get(b[7]);if(k==='asphalt'||k==='paving'||k==='soil'||(b[4]<.6&&k==='concrete'))occMark(b[0]-b[3]/2,b[2]-b[5]/2,b[0]+b[3]/2,b[2]+b[5]/2);}
+const GRS=(()=>{const parts=[];for(let k=0;k<5;k++){const a=k*2.4+.3,r=k?.16:0,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.36+((k*37)%10)*.03,w=.08,la=a+1.3,lx=Math.cos(la)*w,lz=Math.sin(la)*w,bx=Math.cos(a)*.14,bz=Math.sin(a)*.14;
+  parts.push(x-lx,0,z-lz, x+lx,0,z+lz, x+bx,h,z+bz);}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(parts,3));const n=[],c=[];for(let i=0;i<parts.length/3;i++){n.push(0,1,0);const t=parts[i*3+1]>.1?1:0;c.push(.55+.6*t,.62+.55*t,.5+.4*t);}
+ g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));
+ const N=6000,m=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+ m.onBeforeCompile=sh=>{sh.uniforms.uT=VZ.t;sh.vertexShader='uniform float uT;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ {vec3 ip=instanceMatrix[3].xyz;float w=position.y*position.y*1.4;transformed.x+=(sin(uT*2.1+ip.x*.35+ip.z*.2)+.4)*w*.35;transformed.z+=cos(uT*1.7+ip.z*.3)*w*.2;}`);};
+ const im=new T.InstancedMesh(g,m,N);im.instanceColor=new T.InstancedBufferAttribute(new Float32Array(N*3).fill(1),3);im.count=0;im.frustumCulled=false;im.receiveShadow=true;scene.add(im);return{im,N,cx:1e9,cz:1e9,max:0};})();
+function grassUpd(){const on=state==='play'&&P&&S.q!=='low';GRS.im.visible=on;if(!on)return;GRS.max=S.q==='high'?6000:3200;
+ const px=P.pos.x,pz=P.pos.z;if(Math.hypot(px-GRS.cx,pz-GRS.cz)<7)return;GRS.cx=px;GRS.cz=pz;const R=S.q==='high'?32:27,st=S.q==='high'?.9:1.05,im=GRS.im;let n=0;
+ const x0=Math.floor((px-R)/st),x1=Math.ceil((px+R)/st),z0=Math.floor((pz-R)/st),z1=Math.ceil((pz+R)/st);
+ for(let j=z0;j<=z1&&n<GRS.max;j++)for(let i=x0;i<=x1&&n<GRS.max;i++){const hsh=Math.sin(i*127.1+j*311.7)*43758.5453,f=hsh-Math.floor(hsh),f2=(f*7.13)%1,x=(i+f)*st,z=(j+f2)*st,d=Math.hypot(x-px,z-pz);if(d>R)continue;
+  if(NZ.fbm(x*.06,z*.06,1e4,2)<.38+f*.12)continue;const oi=Math.floor(x+380),oj=Math.floor(z+300);if(oi<0||oj<0||oi>=760||oj>=600||OCC[oj*760+oi])continue;
+  if(coastD(x,z)<8)continue;const rg=regAt(x,z);if(!rg||regAt(x+3,z)!==rg||regAt(x-3,z)!==rg||regAt(x,z+3)!==rg||regAt(x,z-3)!==rg)continue;
+  if(ZONES.some(Z=>Z.rect?(Math.abs(x-Z.x)<Z.rect[0]+3&&Math.abs(z-Z.z)<Z.rect[1]+3):(Z.n==='しおかぜ港'||Z.n==='いにしえ遺跡')&&Math.hypot(x-Z.x,z-Z.z)<Z.r+4))continue;
+  const sc=(.8+f2*.6)*Math.min(1,(R-d)/5+.25);tmpO.position.set(x,H(x,z)-.03,z);tmpO.rotation.set(0,f*6.28,0);tmpO.scale.set(sc,sc*(.85+f*.5),sc);tmpO.updateMatrix();im.setMatrixAt(n,tmpO.matrix);
+  tmpC.setHex(MEAD.some(m=>Math.hypot(x-m.x,z-m.z)<m.r)?0x8fd55a:REG[rg].c);tmpC.offsetHSL((f-.5)*.03,0,(f2-.5)*.06);im.setColorAt(n,tmpC);n++;}
+ im.count=n;im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;}
+
 /* ---------- フリーモデル読み込み ----------
    キャラ：Mixamo「X Bot」（three.js サンプル同梱。ポリゴンを約3割に減らして軽量化）
    ※ホスト側が.glbを配信できないので、テクスチャ込みのglTF(JSON)に変換して同梱
    銃：Quaternius「Ultimate Gun Pack」（CC0）から AR・ショットガン・スナイパー・SMG・マークスマンの5丁。1丁を1メッシュ（頂点色）にまとめて描画1回 */
 const A={man:null,body:null,clips:{},guns:[],ok:false};
-const GUNYAW=0,MANYAW=Math.PI; /* X Bot は +Z 向きで作られているので180°回して、ゲームの前方（-Z）に合わせる */
+const GUNYAW=0,MANYAW=0; /* v2.0 キャラは Mixamo「Vanguard」（three.js サンプル同梱の Soldier）。最初から -Z（ゲームの前方）を向いている */
+/* キャラの材質：テクスチャの肌色っぽい装甲だけを、チーム色・強さの色に塗り替える。ふちを空色で少し光らせて背景から浮かせる */
+function charMat(src,col){const m=new T.MeshPhongMaterial({map:src.map,normalMap:src.normalMap,skinning:true,shininess:26,specular:0x3a3a3a});
+ const tint={value:new T.Color(col)};m.userData.tint=tint;
+ m.onBeforeCompile=sh=>{sh.uniforms.tint=tint;sh.fragmentShader='uniform vec3 tint;\n'+sh.fragmentShader
+  .replace('#include <map_fragment>',`#include <map_fragment>
+  {vec3 c=pow(max(diffuseColor.rgb,0.),vec3(.4545));float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b)),d=mx-mn+1e-4,s=d/(mx+1e-4);
+   float h=mx==c.r?mod((c.g-c.b)/d,6.):(mx==c.g?(c.b-c.r)/d+2.:(c.r-c.g)/d+4.);h/=6.;
+   float k=smoothstep(.02,.05,h)*(1.-smoothstep(.11,.15,h))*smoothstep(.15,.25,s)*(1.-smoothstep(.6,.75,s))*smoothstep(.35,.5,mx);
+   float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,tint*(.25+l*1.6),k);}`)
+  .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  {float r=1.-max(dot(normalize(vViewPosition),normal),0.);totalEmissiveRadiance+=vec3(.5,.68,.95)*pow(r,3.)*.4;}`);};
+ m.customProgramCacheKey=()=>'chr';return m;}
 function lam(src,ex){if(src.map)src.map.encoding=T.LinearEncoding;const m=new T.MeshLambertMaterial(Object.assign({map:src.map||null},ex||{}));if(src.color)m.color.copy(src.color);return m;}
 function prepGun(gltf){const root=new T.Group(),s=gltf.scene;s.rotation.y=GUNYAW;root.add(s);
  s.traverse(o=>{if(o.isMesh){o.material=new T.MeshToonMaterial({vertexColors:true,gradientMap:A.gd});o.castShadow=true;}});
@@ -416,20 +636,21 @@ function prepGun(gltf){const root=new T.Group(),s=gltf.scene;s.rotation.y=GUNYAW
  /* 床に置く銃用：1メッシュにした形をそのまま取り出す（インスタンス描画で種類ごとに描画1回） */
  w.updateMatrixWorld(true);s.traverse(o=>{if(o.isMesh&&!w.userData.geo)w.userData.geo=o.geometry.clone().applyMatrix4(o.matrixWorld);});return w;}
 function loadAll(){
- const ld=new T.GLTFLoader(),files=['models/Xbot.json','models/gun_ar.json','models/gun_sg.json','models/gun_sr.json','models/Xbot_lo.json','models/gun_smg.json','models/gun_dmr.json'],got=[0,0,0,0,0,0,0,0],tot=[1690069,279174,108668,249219,147935,199103,250658,2580630];
- /* ライフル系アニメ（Mixamo からダウンロード→X Bot の骨の向きに合わせて変換済み） */
- const anP=new Promise((res,rej)=>new T.FileLoader().load('models/anims_xbot.json',t=>{got[7]=tot[7];prog();res(JSON.parse(t));},e=>{got[7]=e.loaded||0;prog();},rej));
+ const ld=new T.GLTFLoader(),files=['models/Soldier.json','models/gun_ar.json','models/gun_sg.json','models/gun_sr.json','models/Soldier_lo.json','models/gun_smg.json','models/gun_dmr.json'],got=[0,0,0,0,0,0,0,0],tot=[1020301,279174,108668,249219,195794,199103,250658,972301];
+ /* ライフル系アニメ（Mixamo からダウンロード→Vanguard の骨の向きに合わせて変換済み） */
+ const anP=new Promise((res,rej)=>new T.FileLoader().load('models/anims_sol.json',t=>{got[7]=tot[7];prog();res(JSON.parse(t));},e=>{got[7]=e.loaded||0;prog();},rej));
  /* 画像は<img>経由で読む（ページの安全設定でImageBitmapのfetchが止まる環境があるため） */
  const cib=window.createImageBitmap;try{window.createImageBitmap=undefined;}catch(e){}
  const prog=()=>{$('ldB').style.width=Math.min(100,got.reduce((a,b)=>a+b,0)/tot.reduce((a,b)=>a+b,0)*100)+'%';};
  return Promise.all(files.map((f,i)=>new Promise((res,rej)=>ld.load(f,g=>{got[i]=tot[i];prog();res(g);},e=>{got[i]=e.loaded||0;prog();},rej))).concat([anP]))
  .then(([s,g1,g2,g3,lo,g4,g5,an])=>{
-  /* 遠くのボット用の粗いX Bot（約3千三角形。骨は同じなので本体の骨格にそのまま付ける） */
+  /* 遠くのボット用の粗いモデル（約2.8千三角形。骨は同じなので本体の骨格にそのまま付ける） */
   A.lo={};lo.scene.traverse(o=>{if(o.isSkinnedMesh)A.lo[o.name]=o.geometry;});
-  /* 前作「ソラジマ ジャンプ」と同じ X Bot のトゥーン塗り（体＝チーム色、関節＝オレンジ） */
   const gd=new T.DataTexture(new Uint8Array([90,90,90,255,175,175,175,255,255,255,255,255]),3,1,T.RGBAFormat);gd.minFilter=gd.magFilter=T.NearestFilter;gd.generateMipmaps=false;gd.needsUpdate=true;A.gd=gd;
-  A.body=new T.MeshToonMaterial({color:0x3f8cff,gradientMap:gd,skinning:true});A.joint=new T.MeshToonMaterial({color:0xff8a2a,gradientMap:gd,emissive:0x3a1500,skinning:true});
-  s.scene.traverse(o=>{if(o.isMesh){const j=/Joint/i.test(o.material&&o.material.name||'');o.material=j?A.joint:A.body;o.castShadow=true;o.frustumCulled=false;}});
+  /* 体はテクスチャ＋法線マップ（装甲の色はキャラごとに塗り替え）、バイザーはつやのある材質 */
+  s.scene.traverse(o=>{if(!o.isMesh)return;const sm=o.material;if(sm.map)sm.map.encoding=T.sRGBEncoding;o.castShadow=true;o.frustumCulled=false;
+   if(/visor/i.test(o.name)){o.material=new T.MeshPhongMaterial({map:sm.map,skinning:true,shininess:90,specular:0x99bbdd});}
+   else{A.bodySrc=sm;o.material=A.body=charMat(sm,0x3f8cff);}});
   A.man=s.scene;s.animations.forEach(c=>A.clips[c.name]=c);
   const C={};for(const k in an)C[k]=T.AnimationClip.parse(an[k]);
   const UPPER=t=>!/Hips|UpLeg|Leg\.|Foot|Toe/.test(t.name);
@@ -456,7 +677,7 @@ function makeBoxMan(col){const g=new T.Group(),bm=new T.MeshLambertMaterial({col
    Mixamoのライフル系アニメは両手で銃を持つ前提で作られているので、腕にIKを掛けずに済み、腕の震えや体への貫通が起きない */
 function makeMan(col){if(!A.ok||!S.md)return makeBoxMan(col);
  const g=new T.Group();g.rotation.order='YXZ';const m=T.SkeletonUtils.clone(A.man);m.rotation.y=MANYAW;g.add(m);
- const bm=A.body.clone();bm.color.setHex(col);
+ const bm=charMat(A.bodySrc,col);
  m.traverse(o=>{if(o.isSkinnedMesh&&o.material===A.body)o.material=bm;});
  /* LOD：本体と同じ骨格に粗いメッシュを付けておき、距離で表示を切り替える */
  const hi=[],los=[];m.traverse(o=>{if(o.isSkinnedMesh&&A.lo[o.name])hi.push(o);});
@@ -615,7 +836,14 @@ function updTracers(dt){updHitFx(dt);
  for(let i=0;i<SN;i++){let k=0;if(sLife[i]>0){sLife[i]-=dt;k=Math.max(0,sLife[i]/.16);}for(let c=0;c<3;c++)sCol[i*3+c]=sBase[i*3+c]*k;}
  sg.attributes.position.needsUpdate=true;sg.attributes.color.needsUpdate=true;}
 const flash=new T.Mesh(new T.OctahedronGeometry(.2),new T.MeshBasicMaterial({color:0xffe27a,fog:false}));flash.visible=false;scene.add(flash);let flashT=0;
-const stormM=new T.Mesh(new T.CylinderGeometry(1,1,180,64,1,true),new T.MeshBasicMaterial({color:0x9b4dff,transparent:true,opacity:.3,side:T.DoubleSide,depthWrite:false,fog:false}));stormM.visible=false;scene.add(stormM);
+/* v2.0 ストームの壁：下ほど濃く上へ薄れる紫。縦の筋がゆっくり流れる */
+const stormM=new T.Mesh((()=>{const g=new T.CylinderGeometry(1,1,700,72,1,true);g.translate(0,260,0);return g;})(),new T.ShaderMaterial({uniforms:{uT:VZ.t,c1:{value:new T.Color(0x8a3dff)},c2:{value:new T.Color(0xd9a8ff)}},
+ vertexShader:'varying vec2 vU;varying float vY;void main(){vU=uv;vY=position.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:`uniform float uT;uniform vec3 c1,c2;varying vec2 vU;varying float vY;void main(){float h=vY+90.;float s=.5+.5*sin(vU.x*420.+uT*1.3+sin(h*.03+uT*.7)*3.)*sin(vU.x*170.-uT*.9);
+  float a=mix(.5,.13,smoothstep(0.,160.,h))*(.75+.35*s);vec3 c=mix(c1,c2,s*.5+smoothstep(0.,40.,h)*.0);gl_FragColor=vec4(c,a);
+  #include <tonemapping_fragment>
+  #include <encodings_fragment>
+ }`,transparent:true,side:T.DoubleSide,depthWrite:false,fog:false}));stormM.visible=false;scene.add(stormM);
 /* 落ちているアイテム：0=医療キット 1=回復ポーション 2=弾薬 3=シールドポーション。形はコードで作った頂点色の1メッシュ */
 function mergeCol(parts){let n=0;const ps=[],ns=[],cs=[];for(const[g0,col,mx]of parts){const g=(g0.index?g0.toNonIndexed():g0.clone());if(mx)g.applyMatrix4(mx);
   const p=g.attributes.position,nm=g.attributes.normal;tmpC.setHex(col);for(let i=0;i<p.count;i++){ps.push(p.getX(i),p.getY(i),p.getZ(i));ns.push(nm.getX(i),nm.getY(i),nm.getZ(i));cs.push(tmpC.r,tmpC.g,tmpC.b);}}
@@ -989,7 +1217,7 @@ function seg(id,opts,key){const e=$(id);e.innerHTML=opts.map(o=>`<button data-v=
  const set=()=>e.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[key])===b.dataset.v));segSet[key]=set;
  e.onclick=ev=>{const b=ev.target.closest('button');if(!b)return;S[key]=isNaN(+b.dataset.v)?b.dataset.v:+b.dataset.v;set();save();};set();}
 seg('sBots',[[5,'5'],[10,'10'],[15,'15'],[25,'25'],[40,'40']],'bots');seg('sQ',[['low','低'],['mid','中'],['high','高']],'q');seg('sSh',[[1,'あり'],[0,'なし']],'sh');
-seg('sMd',[[1,'X Bot'],[0,'仮モデル']],'md');
+seg('sMd',[[1,'Vanguard'],[0,'仮モデル']],'md');
 
 /* ---------- 性能計測 ---------- */
 const pf={n:0,t:performance.now(),up:0,rd:0,samples:[],calls:0,frames:0,an:0};
@@ -1011,8 +1239,9 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  mdx=mdy=tdx=tdy=0;
  if(flashT>0){flashT-=dt;if(flashT<=0)flash.visible=false;}updTracers(dt);
  if(window.__dbg)window.__dbg(cam);
+ SKYD.position.copy(cam.position);SKYD.scale.setScalar(cam.far*.9);SKYD.material.uniforms.tm.value=now*.0000012;VZ.tick(now*.001);grassUpd();VZ.water.offset.set(now*.000006,now*.000004);
  const t1=performance.now();ren.render(scene,cam);perf(now,t1-t0,performance.now()-t1);}
-window.__SL={hurtP:(b)=>{hurt(P,10,b,false)},st:()=>st,houses:()=>houses,H,hitFx,tv:()=>{const out=[];for(let i=0;i<TN;i++)if(tOn[i]){const q=i*12;out.push([tPos[q],tPos[q+1],tPos[q+2],tPos[q+9],tPos[q+10],tPos[q+11],tCol[i*16+15],tAge[i],tDur[i]].map(v=>+v.toFixed(2)));}return [out.slice(0,3),cam.position.toArray().map(v=>+v.toFixed(1))];},tr:tracer,tdbg:()=>{let n=0,mx=0;for(let i=0;i<TN;i++){if(tOn[i])n++;for(let k=3;k<16;k+=4)mx=Math.max(mx,tCol[i*16+k]);}return [n,mx,trM.visible,tg.index.count];},fg:()=>fg,covers,useHeal,get P(){return P},get actors(){return actors},startGame,A,cam,setGun,WD,switchW};
+window.__SL={ren,scene,hurtP:(b)=>{hurt(P,10,b,false)},st:()=>st,houses:()=>houses,H,hitFx,tv:()=>{const out=[];for(let i=0;i<TN;i++)if(tOn[i]){const q=i*12;out.push([tPos[q],tPos[q+1],tPos[q+2],tPos[q+9],tPos[q+10],tPos[q+11],tCol[i*16+15],tAge[i],tDur[i]].map(v=>+v.toFixed(2)));}return [out.slice(0,3),cam.position.toArray().map(v=>+v.toFixed(1))];},tr:tracer,tdbg:()=>{let n=0,mx=0;for(let i=0;i<TN;i++){if(tOn[i])n++;for(let k=3;k<16;k+=4)mx=Math.max(mx,tCol[i*16+k]);}return [n,mx,trM.visible,tg.index.count];},fg:()=>fg,covers,useHeal,get P(){return P},get actors(){return actors},startGame,A,cam,setGun,WD,switchW};
 applyQuality();requestAnimationFrame(loop);loadAll();
 }
 </script>
