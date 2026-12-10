@@ -743,8 +743,9 @@ function legTwist(man,y){if(Math.abs(y)<.01)return;lgQ.setFromAxisAngle(lgUP,y);
 function crouchPose(man,a){const c=a.crouchK||0;if(c<.02)return;const bn=man.bn,g=man.g;
  if(a.sliding){const ly=a.legYaw||0,cy=Math.cos(ly),sy=Math.sin(ly),rt=(x,z,v)=>v.set(x*cy+z*sy,0,-x*sy+z*cy);rt(-.1,-.85,fL);fL.y=.12;g.localToWorld(fL);rt(.16,-.05,fR);fR.y=.06;g.localToWorld(fR);}
  else{bn.lFt.getWorldPosition(fL);bn.rFt.getWorldPosition(fR);}
- bn.hip.getWorldPosition(hA);hA.y-=(a.sliding?.58:.3)*c;if(a.sliding){const ly=a.legYaw||0;hR.set(.12*c*Math.sin(ly),0,.12*c*Math.cos(ly));hR.applyQuaternion(g.quaternion);hA.add(hR);}
+ bn.hip.getWorldPosition(hA);hA.y-=(a.sliding?.58:.55)*c; /* v2.0.6 しゃがみを深く（腰を0.3m→0.55m下げ、上半身を少し前へ倒す） */if(a.sliding){const ly=a.legYaw||0;hR.set(.12*c*Math.sin(ly),0,.12*c*Math.cos(ly));hR.applyQuaternion(g.quaternion);hA.add(hR);}
  bn.hip.parent.worldToLocal(hA);bn.hip.position.copy(hA);bn.hip.updateMatrixWorld(true);
+ if(!a.sliding){hR.set(1,0,0).applyQuaternion(g.quaternion);lgQ.setFromAxisAngle(hR,-.24*c);rotWorld(bn.s0,lgQ);}
  POLE.set(-.15,.5,-1.5);g.localToWorld(POLE);ik(bn.lU,bn.lL,bn.lFt,fL,POLE);
  POLE.set(.15,a.sliding?1.5:.5,a.sliding?.2:-1.5);g.localToWorld(POLE);ik(bn.rU,bn.rL,bn.rFt,fR,POLE);}
 function poseArms(man,left){const piv=man.piv,len=man.spec.len;
