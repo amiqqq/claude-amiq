@@ -33,6 +33,7 @@ button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 
 <style>
 body:not(.pfon) #perf{display:none!important}
+body:not(.touch) .tonly{display:none!important}
 #perf{top:10px;left:10px;background:var(--pan);border-radius:10px;padding:7px 10px;font:600 12px/1.45 Rubik,monospace;font-variant-numeric:tabular-nums;white-space:pre;text-shadow:none}
 #mapBox{top:10px;right:10px;width:150px;text-align:right}
 #mm{width:150px;height:150px;border-radius:14px;border:3px solid rgba(255,255,255,.85);display:block}
@@ -171,6 +172,7 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(38px
  <div class="opt"><div>影<small>オフで描画コールがほぼ半分</small></div><div class="seg" id="sSh"></div></div>
  <div class="opt"><div>キャラモデル<small>仮モデルは軽さの比較用</small></div><div class="seg" id="sMd"></div></div>
  <div class="opt"><div>性能表示<small>FPS・描画数などの計測パネル</small></div><div class="seg" id="sPf"></div></div>
+ <div class="opt tonly"><div>全画面<small>スマホで遊ぶとき。「しない」ならブラウザの枠を残す</small></div><div class="seg" id="sFs"></div></div>
  <button class="go" id="goB" disabled>降下する</button>
  <div id="ld">モデル読み込み中…<div><i id="ldB"></i></div></div>
  <p class="portrait">スマホは横向きがおすすめ</p>
@@ -178,7 +180,7 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(38px
  <p class="help">ボットの強さは体の色で分かる：<span class="tier" style="background:#b8bcc4"></span>灰（弱い）<span class="tier" style="background:#5fd35f"></span>緑<span class="tier" style="background:#a66bff"></span>紫<span class="tier" style="background:#ffc23d"></span>金（いちばん強い）。強いほど弾がよく当たり、撃たれると近くの遮蔽物に隠れる</p>
  <p class="cred">キャラ：Mixamo「Vanguard」（three.js サンプル同梱の Soldier。装甲をチーム色に塗り替え）・アニメ：Mixamo ライフル系7種・銃：Quaternius「Ultimate Gun Pack」（CC0）</p>
 </div></div>
-<div id="pause" class="ov hidden"><div class="card"><h1>一時停止</h1><button class="go" id="resB">再開</button><br><button class="go alt" id="pfB">性能表示：オフ</button><br><button class="go alt" id="quitB">メニューへ</button></div></div>
+<div id="pause" class="ov hidden"><div class="card"><h1>一時停止</h1><button class="go" id="resB">再開</button><br><button class="go alt" id="pfB">性能表示：オフ</button><br><button class="go alt tonly" id="fsB">全画面：オン</button><br class="tonly"><button class="go alt" id="quitB">メニューへ</button></div></div>
 <div id="end" class="ov hidden"><div class="card"><h1 id="endT">勝利！</h1><p class="sub" id="endS"></p><div class="stats" id="endG"></div><button class="go" id="againB">もう一回</button><br><button class="go alt" id="menuB">設定に戻る</button></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -189,7 +191,7 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(38px
 const $=id=>document.getElementById(id),T=THREE;
 const touch=matchMedia('(pointer:coarse)').matches;
 if(touch)document.body.classList.add('touch');
-let S={bots:15,q:'mid',sh:1,md:1,pf:0};
+let S={bots:15,q:'mid',sh:1,md:1,pf:0,fs:1};
 try{Object.assign(S,JSON.parse(localStorage.getItem('stormline')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('stormline',JSON.stringify(S))}catch(e){}};
 
@@ -1226,6 +1228,10 @@ seg('sMd',[[1,'Vanguard'],[0,'仮モデル']],'md');
 /* 性能表示（左上の計測パネル）は普段は隠し、メニューか一時停止画面のボタンで出す */
 function pfApply(){document.body.classList.toggle('pfon',!!S.pf);$('pfB').textContent='性能表示：'+(S.pf?'オン':'オフ');if(segSet.pf)segSet.pf();}
 seg('sPf',[[1,'表示'],[0,'非表示']],'pf');$('sPf').addEventListener('click',pfApply);$('pfB').onclick=()=>{S.pf=S.pf?0:1;save();pfApply();};pfApply();
+/* 全画面（スマホ）：「する」なら降下・もう一回・再開のときに全画面＋横向き固定。一時停止画面のボタンでその場で切り替えも */
+function fsApply(){$('fsB').textContent='全画面：'+(S.fs?'オン':'オフ');if(segSet.fs)segSet.fs();}
+seg('sFs',[[1,'する'],[0,'しない']],'fs');$('sFs').addEventListener('click',()=>{fsApply();if(!S.fs&&window.__exitFS)window.__exitFS();});
+$('fsB').onclick=()=>{S.fs=S.fs?0:1;save();fsApply();if(S.fs){window.__goFS&&window.__goFS();}else{window.__exitFS&&window.__exitFS();}};fsApply();
 
 /* ---------- 性能計測 ---------- */
 const pf={n:0,t:performance.now(),up:0,rd:0,samples:[],calls:0,frames:0,an:0};
@@ -1254,9 +1260,12 @@ applyQuality();requestAnimationFrame(loop);loadAll();
 }
 </script>
 <script>
-// スマホ：降下・もう一回・再開を押したときに全画面＋横向き固定にする
+// スマホ：降下・もう一回・再開を押したときに全画面＋横向き固定にする（設定で「全画面：しない」なら何もしない）
 (function(){if(!matchMedia('(pointer:coarse)').matches)return;
- const fs=()=>{const d=document,e=d.documentElement;
+ const want=()=>{try{return JSON.parse(localStorage.getItem('stormline')||'{}').fs!==0;}catch(_){return true;}};
+ window.__exitFS=()=>{const d=document;try{screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock();}catch(_){}
+  if(d.fullscreenElement||d.webkitFullscreenElement){const x=d.exitFullscreen||d.webkitExitFullscreen;if(x){try{const p=x.call(d);p&&p.catch&&p.catch(()=>{});}catch(_){}}}};
+ const fs=window.__goFS=()=>{if(!want())return;const d=document,e=d.documentElement;
   if(!(d.fullscreenElement||d.webkitFullscreenElement)){const r=e.requestFullscreen||e.webkitRequestFullscreen;
    if(r){try{const p=r.call(e,{navigationUI:'hide'});p&&p.catch&&p.catch(()=>{});}catch(_){}}}
   try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(_){}};
