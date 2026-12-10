@@ -1237,8 +1237,8 @@ $('fsB').onclick=()=>{S.fs=S.fs?0:1;save();fsApply();if(S.fs){window.__goFS&&win
 const pf={n:0,t:performance.now(),up:0,rd:0,samples:[],calls:0,frames:0,an:0};
 function perf(now,u,r){pf.n++;pf.up+=u;pf.rd+=r;pf.an+=animN;const inf=ren.info.render;if(state==='play'){pf.calls+=inf.calls;pf.frames++;}
  const e=now-pf.t;if(e<500)return;const fps=pf.n*1000/e;if(state==='play')pf.samples.push(fps);
- if(state==='play'&&S.q!=='low'){if(fps<50){DR.ok=0;if(++DR.low>=2&&DR.cur>DR.min+.001){DR.cur=Math.max(DR.min,DR.cur-.05);DR.low=0;ren.setPixelRatio(DR.cur);resize();}}
-  else if(fps>=57){DR.low=0;if(++DR.ok>=8&&DR.cur<DR.max-.001){DR.cur=Math.min(DR.max,DR.cur+.05);DR.ok=0;ren.setPixelRatio(DR.cur);resize();}}else{DR.low=0;DR.ok=0;}}
+ if(state==='play'&&S.q!=='low'){if(fps<50){DR.ok=0;if(++DR.low>=2&&DR.cur>DR.min+.001){DR.cur=Math.max(DR.min,DR.cur-.05);DR.low=0;DR.pend=true;}}
+  else if(fps>=57){DR.low=0;if(++DR.ok>=8&&DR.cur<DR.max-.001){DR.cur=Math.min(DR.max,DR.cur+.05);DR.ok=0;DR.pend=true;}}else{DR.low=0;DR.ok=0;}}
  el.perf.innerHTML=`<b style="font-size:20px;color:${fps>=55?'#45e07a':fps>=30?'#ffd23f':'#ff4d5e'}">${fps.toFixed(0)}</b> FPS  ${(e/pf.n).toFixed(1)}ms\n更新 ${(pf.up/pf.n).toFixed(1)}ms  描画 ${(pf.rd/pf.n).toFixed(1)}ms\nDraw ${inf.calls}  三角形 ${(inf.triangles/1000).toFixed(0)}k\nアニメ更新 ${(pf.an/pf.n).toFixed(1)}体/フレーム\n解像度 ×${ren.getPixelRatio().toFixed(2)}${S.q!=='low'&&DR.cur<DR.max-.001?'（自動で下げ中）':''}  影 ${ren.shadowMap.enabled?'あり':'なし'}`;
  pf.n=0;pf.up=0;pf.rd=0;pf.an=0;pf.t=now;}
 
@@ -1254,8 +1254,10 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  if(flashT>0){flashT-=dt;if(flashT<=0)flash.visible=false;}updTracers(dt);
  if(window.__dbg)window.__dbg(cam);
  SKYD.position.copy(cam.position);SKYD.scale.setScalar(cam.far*.9);SKYD.material.uniforms.tm.value=now*.0000012;VZ.tick(now*.001);grassUpd();VZ.water.offset.set(now*.000006,now*.000004);
+ /* 解像度の切り替えは描く直前に行う（描いた後に切り替えると、そのフレームが黒く映ってちらつく） */
+ if(DR.pend){DR.pend=false;ren.setPixelRatio(DR.cur);resize();}
  const t1=performance.now();ren.render(scene,cam);perf(now,t1-t0,performance.now()-t1);}
-window.__SL={ren,scene,hurtP:(b)=>{hurt(P,10,b,false)},st:()=>st,houses:()=>houses,H,hitFx,tv:()=>{const out=[];for(let i=0;i<TN;i++)if(tOn[i]){const q=i*12;out.push([tPos[q],tPos[q+1],tPos[q+2],tPos[q+9],tPos[q+10],tPos[q+11],tCol[i*16+15],tAge[i],tDur[i]].map(v=>+v.toFixed(2)));}return [out.slice(0,3),cam.position.toArray().map(v=>+v.toFixed(1))];},tr:tracer,tdbg:()=>{let n=0,mx=0;for(let i=0;i<TN;i++){if(tOn[i])n++;for(let k=3;k<16;k+=4)mx=Math.max(mx,tCol[i*16+k]);}return [n,mx,trM.visible,tg.index.count];},fg:()=>fg,covers,useHeal,get P(){return P},get actors(){return actors},startGame,A,cam,setGun,WD,switchW};
+window.__SL={ren,scene,DR,hurtP:(b)=>{hurt(P,10,b,false)},st:()=>st,houses:()=>houses,H,hitFx,tv:()=>{const out=[];for(let i=0;i<TN;i++)if(tOn[i]){const q=i*12;out.push([tPos[q],tPos[q+1],tPos[q+2],tPos[q+9],tPos[q+10],tPos[q+11],tCol[i*16+15],tAge[i],tDur[i]].map(v=>+v.toFixed(2)));}return [out.slice(0,3),cam.position.toArray().map(v=>+v.toFixed(1))];},tr:tracer,tdbg:()=>{let n=0,mx=0;for(let i=0;i<TN;i++){if(tOn[i])n++;for(let k=3;k<16;k+=4)mx=Math.max(mx,tCol[i*16+k]);}return [n,mx,trM.visible,tg.index.count];},fg:()=>fg,covers,useHeal,get P(){return P},get actors(){return actors},startGame,A,cam,setGun,WD,switchW};
 applyQuality();requestAnimationFrame(loop);loadAll();
 }
 </script>
