@@ -125,7 +125,8 @@ body.touch #pickP{bottom:auto;top:58%}
 #bCrouch.on{background:rgba(255,210,63,.6);color:#1a1300}
 body.touch #mapBox{width:112px}body.touch #mm{width:112px;height:112px}
 body.touch #feed{top:176px;width:200px;font-size:12px}
-body.touch #hotbar{bottom:auto;top:10px}
+body.touch #hotbar{bottom:auto;top:10px;z-index:5} /* 視点ドラッグの領域より手前に出して、回復スロットを押せるようにする */
+body.touch #pauseB{z-index:5}
 body.touch .slot{width:70px;height:50px}body.touch .slot b{font-size:15px}
 body.touch #pauseB{left:auto;right:132px;transform:none}
 body.touch #vitals{bottom:auto;top:108px;left:10px;width:170px}
