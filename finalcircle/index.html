@@ -171,7 +171,7 @@ h1{font-family:Oswald,"Noto Sans JP",sans-serif;font-weight:700;letter-spacing:.
 </style>
 <div id="menu" class="ov"><div class="card">
  <h1>ファイナルサークル</h1>
- <p class="sub">v0.7 ウルトラ画質に Poly Haven の写真素材とリアルな銃・市街地ステージ</p>
+ <p class="sub">v0.8 ウルトラ画質：写真素材・リアルな銃とキャラ・景色の色合いを調整</p>
  <div class="opt"><div>ステージ<small>切り替えると読み込み直す</small></div><div class="seg" id="sSt"></div></div>
  <div class="opt"><div>ボットの数<small>多いほど重くなる</small></div><div class="seg" id="sBots"></div></div>
  <div class="opt"><div>画質<small>ウルトラはグラボ向け（切り替えると読み込み直す）</small></div><div class="seg" id="sQ"></div></div>
@@ -232,6 +232,8 @@ const hemi=new T.HemisphereLight(0xc4d4e4,0x5b5544,.6);scene.add(hemi);
 const sun=new T.DirectionalLight(0xfff0dc,2.6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
 {const sr=ULTRA?95:55;Object.assign(sun.shadow.camera,{left:-sr,right:sr,top:sr,bottom:-sr,near:5,far:300});}if(ULTRA){sun.shadow.bias=-.00025;sun.shadow.normalBias=.02;sun.shadow.radius=2.5;}sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias=-.0006;scene.add(sun,sun.target);
+/* v0.8 ウルトラ：空からの光を弱め太陽を強めに（日なたと日陰の差をキャラと同じくらいはっきり） */
+if(ULTRA){hemi.intensity=.5;sun.intensity=3.05;scene.add(new T.AmbientLight(0x8fa0b6,.5));} /* 影の中が真っ黒にならないよう、空の青みのある弱い光を全体に */
 let PP=null;
 function resize(){ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();if(PP){const pr=ren.getPixelRatio();PP.comp.setSize(innerWidth*pr,innerHeight*pr);PP.gr.uniforms.uRes.value.set(innerWidth*pr,innerHeight*pr);}}
 function initPP(){if(!ULTRA||PP||!T.EffectComposer||!T.UnrealBloomPass||!ren.capabilities.isWebGL2)return;try{
@@ -243,9 +245,9 @@ function initPP(){if(!ULTRA||PP||!T.EffectComposer||!T.UnrealBloomPass||!ren.cap
   fragmentShader:`uniform sampler2D tDiffuse;uniform float uT;varying vec2 vUv;
    float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
    void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;
-    float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);            /* 彩度を少しだけ上げる */
-    c=(c-.18)*1.06+.18;c=max(c,0.);                                          /* コントラスト */
-    c*=vec3(1.02,1.,.97);                                                     /* わずかに暖かく */
+    float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,.88);             /* v0.8：彩度を少し下げて写実寄りに */
+    c=(c-.18)*1.1+.18;c=max(c,0.);                                           /* コントラスト */
+    float lw=smoothstep(.0,.6,l);c*=mix(vec3(.96,.99,1.04),vec3(1.03,1.,.95),lw);   /* 影は少し青く、明るい所は少し暖かく */
     vec2 d=vUv-.5;c*=1.-dot(d,d)*.55;                                         /* 周辺減光 */
     c=pow(c,vec3(1./2.2));c+=(hash(vUv*1000.+uT)-.5)*.018;                    /* sRGBへ・細かい粒子 */
     gl_FragColor=vec4(c,1.);}`});
@@ -365,7 +367,9 @@ const RMAP=new Map([
 const _hsl={};
 /* 車の塗装：くすんだ実在しそうな色 */
 const CARC={0xd64541:0x6a2824,0x2e86c1:0x26323c,0xf5f5f0:0xaeaea8,0x2c2c2c:0x1c1d1e,0xf1c40f:0x7e6e34,0x27ae60:0x323f34};
-function RCOL(h){const m=RMAP.get(h);if(m!=null)return tmpC.setHex(m);tmpC.setHex(h);tmpC.getHSL(_hsl);return tmpC.setHSL(_hsl.h,_hsl.s*.5,_hsl.l*.88);}
+function RCOL(h){const m=RMAP.get(h);if(m!=null){tmpC.setHex(m);if(ULTRA){tmpC.getHSL(_hsl);tmpC.setHSL(_hsl.h,_hsl.s*.7,_hsl.l*.9);}return tmpC;}tmpC.setHex(h);tmpC.getHSL(_hsl);
+ /* v0.8 ウルトラ：写実寄りのキャラに合わせて、建物や小物の色をさらにくすませ少し暗く */
+ return ULTRA?tmpC.setHSL(_hsl.h,_hsl.s*.34,_hsl.l*.8):tmpC.setHSL(_hsl.h,_hsl.s*.5,_hsl.l*.88);}
 const clamp01=v=>v<0?0:v>1?1:v;
 function fbx(ax,a0,a1,u0,u1,f0,f1,col){ax?boxes.push([(a0+a1)/2,(u0+u1)/2,(f0+f1)/2,a1-a0,u1-u0,f1-f0,0,col]):boxes.push([(f0+f1)/2,(u0+u1)/2,(a0+a1)/2,f1-f0,u1-u0,a1-a0,0,col]);}
 function frames(ax,f0,f1,ops,y0,wc){const fw=.13,p0=f0-.07,p1=f1+.07,house=MATK.get(wc)==='plaster';
@@ -465,7 +469,7 @@ const tmpC=new T.Color(),tmpO=new T.Object3D(),tmpV=new T.Vector3();
   if(wr>.001)c=mix(c,mapTexelToLinear(texture2D(tR,vW*.45)).rgb,wr);
   if(ws>.001)c=mix(c,mapTexelToLinear(texture2D(tS,vW*1.3)).rgb,ws);
   if(wa>.001)c=mix(c,mapTexelToLinear(texture2D(tA,vW*.6)).rgb*.62,wa);
-  diffuseColor.rgb*=c*(.9+.2*mac2);`);};
+  diffuseColor.rgb*=c*(.9+.2*mac2);`)+(ULTRA?'':'');if(ULTRA)sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>','diffuseColor.rgb*=mix(vec3(dot(vColor,vec3(.3,.59,.11))),vColor,.45)*.92;');};
  m.customProgramCacheKey=()=>'terrain';
  const tm=new T.Mesh(g,m);tm.receiveShadow=true;scene.add(tm);
  /* 海：暗い青緑。小さな波の法線で太陽がきらきら映る */
@@ -793,7 +797,7 @@ inst(ROOFGEO,roofs,true,BM.shingle);inst(GABLEGEO,gables,true,BM.plaster);
    g.setAttribute('color',new T.BufferAttribute(c,3));return g;})();
   const tg=new T.CylinderGeometry(.11,.19,1,7,2,true);{const p=tg.attributes.position;for(let i=0;i<p.count;i++){const y=p.getY(i),f=y<-.4?1.3:1;p.setX(i,p.getX(i)*f+Math.sin(y*3)*.02);p.setZ(i,p.getZ(i)*f);}tg.computeVertexNormals();}tg.translate(0,.5,0);
   /* 葉の材質：透明な所は描かない（alphaTest）。影も葉の形で落とす。風でゆれる */
-  const leafMat=map=>{const m=new T.MeshLambertMaterial({map,alphaTest:.42,side:T.DoubleSide,vertexColors:true});
+  const leafMat=map=>{const m=new T.MeshLambertMaterial({map,alphaTest:.42,side:T.DoubleSide,vertexColors:true});if(ULTRA){m.color.setRGB(1.35,1.35,1.3);m.emissive.setRGB(.035,.045,.025);} /* v0.8 ウルトラ：葉が黒くつぶれないよう少し明るく、透けた光の分をわずかに足す */
    m.onBeforeCompile=sh=>{sh.uniforms.uT=VZ.t;sh.vertexShader='uniform float uT;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 #ifdef USE_INSTANCING
  {vec3 ip=instanceMatrix[3].xyz;float w=max(position.y-.6,0.)*.035;transformed.x+=sin(uT*1.6+ip.x*.13+ip.z*.07+position.y)*w;transformed.z+=cos(uT*1.25+ip.z*.11+position.x)*w*.8;}
@@ -900,7 +904,7 @@ function grassUpd(){const on=state==='play'&&P&&S.q!=='low';GRS.im.visible=on;if
   if(coastD(x,z)<8)continue;const rg=regAt(x,z);if(!rg||regAt(x+3,z)!==rg||regAt(x-3,z)!==rg||regAt(x,z+3)!==rg||regAt(x,z-3)!==rg)continue;
   if(ZONES.some(Z=>Z.rect?(Math.abs(x-Z.x)<Z.rect[0]+3&&Math.abs(z-Z.z)<Z.rect[1]+3):Z.nog&&Math.hypot(x-Z.x,z-Z.z)<Z.r+4))continue;
   const sc=(.8+f2*.6)*Math.min(1,(R-d)/5+.25);tmpO.position.set(x,H(x,z)-.03,z);tmpO.rotation.set(0,f*6.28,0);tmpO.scale.set(sc,sc*(.85+f*.5),sc);tmpO.updateMatrix();im.setMatrixAt(n,tmpO.matrix);
-  tmpC.setHex(MEAD.some(m=>Math.hypot(x-m.x,z-m.z)<m.r)?0x4e602c:GRC[rg]);tmpC.offsetHSL((f-.5)*.03,0,(f2-.5)*.05);im.setColorAt(n,tmpC);n++;}
+  tmpC.setHex(MEAD.some(m=>Math.hypot(x-m.x,z-m.z)<m.r)?0x4e602c:GRC[rg]);tmpC.offsetHSL((f-.5)*.03,0,(f2-.5)*.05);if(ULTRA){tmpC.getHSL(_hsl);tmpC.setHSL(_hsl.h-.01,_hsl.s*.62,_hsl.l*.74);}im.setColorAt(n,tmpC);n++;}
  im.count=n;im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;}
 
 /* ---------- フリーモデル読み込み ----------
@@ -1757,6 +1761,8 @@ function perf(now,u,r){pf.n++;pf.up+=u;pf.rd+=r;pf.an+=animN;const inf=ren.info.
  pf.n=0;pf.up=0;pf.rd=0;pf.an=0;pf.t=now;}
 
 let last=performance.now();
+/* 確認用：URLに #dbg を付けたときだけ中身を外から触れる（見た目の調整用） */
+if(/dbg/.test(location.hash))window.FC={T,scene,cam,ren,get P(){return P;},hemi,sun,H,get PP(){return PP;},ZONES};
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;frameN++;animN=0;const t0=performance.now();
  if(state==='play'){gT+=dt;sndT-=dt;const k=(scoped?.28:adsT>.5?.6:1);
   P.yaw-=(mdx*.0022+tdx*.0055)*k;P.pitch=clamp(P.pitch-(mdy*.0022+tdy*.0055)*k,-1.35,1.25);

@@ -12,7 +12,9 @@ for old,(pid,rot,bk) in M.items():
     if bk:
         s=np.clip((n@L)/L[2],0,1.6);d=d*(1-bk+bk*s[...,None])
     if rot:d=np.rot90(d).copy()
+    if old=='dirt':g_=d.mean(2,keepdims=True);d=g_+(d-g_)*.4  # 赤みと葉の緑を抑える
     om=cv2.imread(f'{O}/{old}.jpg')[:,:,::-1].reshape(-1,3).mean(0)/255
+    if old=='grass':om=np.array([84,94,60])/255.  # 元の草より落ち着いた自然な緑
     # sRGB -> linear mean matching
     lin=lambda x:np.where(x<=.04045,x/12.92,((x+.055)/1.055)**2.4)
     srgb=lambda x:np.where(x<=.0031308,x*12.92,1.055*np.power(np.maximum(x,0),1/2.4)-.055)
