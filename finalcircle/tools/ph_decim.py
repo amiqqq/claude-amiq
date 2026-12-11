@@ -30,7 +30,9 @@ if cell>0:
     _,cid,cnt=np.unique(key,axis=0,return_inverse=True,return_counts=True);cid=cid.ravel();k=len(cnt)
     def avg(A):
         s=np.zeros((k,A.shape[1]));np.add.at(s,cid,A);return s/cnt[:,None]
-    P,U,N=avg(P),avg(U),avg(N);N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-9)
+    MP=avg(P);d=np.linalg.norm(P-MP[cid],axis=1);o=np.lexsort((d,cid));first=o[np.r_[0,np.flatnonzero(np.diff(cid[o]))+1]]
+    rep=np.empty(k,np.int64);rep[cid[first]]=first  # the original vertex nearest the cluster's centre keeps its own position and UV
+    N=avg(N);N/=np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-9);P,U=P[rep],U[rep]
     I=cid[I];I=I[(I[:,0]!=I[:,1])&(I[:,1]!=I[:,2])&(I[:,0]!=I[:,2])]
     I=np.unique(np.sort(I,axis=1)*0+I,axis=0) if False else I
     used=np.unique(I);rm=-np.ones(k,np.int64);rm[used]=np.arange(len(used));P,U,N,I=P[used],U[used],N[used],rm[I]
