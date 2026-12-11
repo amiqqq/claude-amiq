@@ -935,8 +935,8 @@ function prepGun(gltf){const root=new T.Group(),s=gltf.scene;s.rotation.y=GUNYAW
  w.updateMatrixWorld(true);s.traverse(o=>{if(o.isMesh&&!w.userData.geo)w.userData.geo=o.geometry.clone().applyMatrix4(o.matrixWorld);});return w;}
 /* v0.7 ウルトラの銃：Sketchfab（CC BY）。tools/sf_gun.py で「1つの形・1つの材質、銃口が−Z・上が+Y・長さ1」にそろえてある（models/sf/）
    作者：AKM＝dan741vlasov、レミントン870＝milinam2002、狩猟用ライフル＝Tnkii、MP5＝so_O、SVD＝WillyG99、ベレッタPx4＝dan741vlasov、
-   M16＝jeandiz、M249＝Buce、Kar98k＝rivetech、水平二連＝Tnkii、.357マグナム＝Artem.Goyko、OC-14 Groza＝dan741vlasov */
-const SFG={AR:0,SG:1,SR:2,SMG:3,DMR:4,HG:5,BR:6,LMG:7,BOLT:8,DB:9,REV:10,CARB:12};
+   M16＝jeandiz、M249＝Buce、Kar98k＝rivetech、.357マグナム＝Artem.Goyko、OC-14 Groza＝dan741vlasov */
+const SFG={AR:0,SG:1,SR:2,SMG:3,DMR:4,HG:5,BR:6,LMG:7,BOLT:8,REV:10,CARB:12};
 function prepGunTex(gltf){let mt=null;gltf.scene.traverse(o=>{if(o.isMesh&&!mt)mt=o.material;});const w=prepGun(gltf);if(!mt)return w;
  mt.envMapIntensity=.5;['map','normalMap','roughnessMap','metalnessMap'].forEach(k=>{if(mt[k])mt[k].anisotropy=ANI;});
  w.traverse(o=>{if(o.isMesh)o.material=mt;});w.userData.mat=mt;return w;}
@@ -945,7 +945,7 @@ function texVariant(i,col){const src=A.guns[i],mat=src.userData.mat.clone(),geo=
 function sfGuns(ld){const ks=Object.keys(SFG);
  return Promise.all(ks.map(k=>new Promise((res,rej)=>ld.load('models/sf/'+k+'.glb',res,undefined,rej)))).then(gs=>{
   gs.forEach((g,i)=>{A.guns[SFG[ks[i]]]=prepGunTex(g);});
-  A.guns[13]=texVariant(2,0x9a9c90);A.guns[14]=texVariant(1,0x8a8e94);});}  /* 対物ライフル＝狩猟用ライフルを大きく、セミオートSG＝870の色違い */
+  A.guns[9]=texVariant(1,0xb0a898);A.guns[13]=texVariant(2,0x9a9c90);A.guns[14]=texVariant(1,0x8a8e94);});}  /* ダブルバレル・セミオートSG＝870の色違い、対物ライフル＝狩猟用ライフルを大きく */
 /* 色違いの銃：元のモデルを複製して材質の色だけ変える */
 function variant(i,col){const src=A.guns[i],mat=gunMat(col),geo=src.userData.geo;delete src.userData.geo;const w=src.clone();src.userData.geo=geo;
  w.traverse(o=>{if(o.isMesh)o.material=mat;});w.userData={len:src.userData.len,top:src.userData.top,geo,mat};return w;}

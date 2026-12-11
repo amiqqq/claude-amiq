@@ -1,6 +1,8 @@
 # Sketchfab GLB -> one mesh / one material GLB, long axis = Z, muzzle at -Z, up = +Y, length 1
 import sys,os,json,struct,numpy as np,cv2
 src,dst=sys.argv[1],sys.argv[2]
+OPT=sys.argv[3] if len(sys.argv)>3 else ''  # 'flip' = turn front/back, 'skip=3,5' = leave out these nodes
+SKIP={int(x) for x in OPT.split('skip=')[1].split(':')[0].split(',')} if 'skip=' in OPT else set()
 b=open(src,'rb').read();jl=struct.unpack('<I',b[12:16])[0];g=json.loads(b[20:20+jl]);bin0=b[20+jl+8:]
 CT={5126:np.float32,5125:np.uint32,5123:np.uint16,5121:np.uint8};NC={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4}
 def acc(i):
@@ -22,7 +24,7 @@ P=[];N=[];U=[];I=[];off=0
 def walk(ni,PM):
     global off
     nd=g['nodes'][ni];M=PM@mat(nd)
-    if 'mesh' in nd:
+    if 'mesh' in nd and ni not in SKIP:
         for p in g['meshes'][nd['mesh']]['primitives']:
             if p.get('mode',4)!=4:continue
             pos=acc(p['attributes']['POSITION'])
@@ -44,6 +46,7 @@ z=Q@ez;L=np.ptp(z);t=(z-z.min())/L
 yv=Q@ey
 lo,hi=t<.12,t>.88
 if np.ptp(yv[lo])>np.ptp(yv[hi]): ez=-ez;z=-z;lo,hi=hi,lo   # muzzle = thin end -> -Z
+if 'flip' in OPT: ez=-ez;z=-z;lo,hi=hi,lo
 ym=yv[lo].mean()
 if ym<(yv.min()+yv.max())/2: ey=-ey               # barrel sits near the top
 ex=np.cross(ey,ez);R=np.stack([ex,ey,ez])          # rows: new axes
