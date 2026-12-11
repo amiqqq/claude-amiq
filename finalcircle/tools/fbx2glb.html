@@ -7,7 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script></head><body>
 <h2>ファイナルサークル：Mixamo キャラ変換（FBX → GLB）</h2>
-<p>ダウンロードフォルダの FBX（Ch15_nonPBR.fbx など）を選ぶ。変換はこのPCの中だけで行う。テクスチャは1024に縮める。</p>
+<p>ダウンロードフォルダの FBX（Ch15_nonPBR.fbx など）を選ぶ。変換はこのPCの中だけで行う。形と骨格だけを書き出す（テクスチャはFBXから別に取り出す）。</p>
 <input type="file" id="f" accept=".fbx"><div id="out"></div><div id="log"></div>
 <script>
 const T=THREE,log=t=>{document.getElementById('log').textContent+=t+'\n';};
@@ -20,7 +20,7 @@ document.getElementById('f').onchange=async e=>{const file=e.target.files[0];if(
   const bb=new T.Box3().setFromObject(root),info={name:file.name,h:+(bb.max.y-bb.min.y).toFixed(2),meshes:[],bones:0,anims:(root.animations||[]).length};
   root.traverse(o=>{if(o.isBone)info.bones++;if(o.isMesh){const ms=[].concat(o.material);
    info.meshes.push({n:o.name,skinned:!!o.isSkinnedMesh,v:o.geometry.attributes.position.count,mats:ms.map(m=>({t:m.type,n:m.name,map:m.map&&m.map.image?[m.map.image.width,m.map.image.height]:null,nor:!!m.normalMap}))});
-   const nm=ms.map(m=>new T.MeshStandardMaterial({name:m.name,map:shrink(m.map,1024),normalMap:shrink(m.normalMap,1024),roughness:.85,metalness:0,skinning:!!o.isSkinnedMesh,color:m.map?0xffffff:(m.color||0x888888),transparent:!!m.transparent,alphaTest:m.alphaTest||0}));
+   const nm=ms.map(m=>new T.MeshStandardMaterial({name:m.name,map:null,normalMap:null,roughness:.85,metalness:0,skinning:!!o.isSkinnedMesh,color:m.map?0xffffff:(m.color||0x888888),transparent:!!m.transparent,alphaTest:m.alphaTest||0}));
    o.material=nm.length===1?nm[0]:nm;}});
   log(JSON.stringify(info,null,1));root.animations=[];
   new T.GLTFExporter().parse(root,glb=>{const blob=new Blob([glb],{type:'model/gltf-binary'}),a=document.createElement('a');a.className='dl';a.href=URL.createObjectURL(blob);
