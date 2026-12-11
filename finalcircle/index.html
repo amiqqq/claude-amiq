@@ -171,7 +171,7 @@ h1{font-family:Oswald,"Noto Sans JP",sans-serif;font-weight:700;letter-spacing:.
 </style>
 <div id="menu" class="ov"><div class="card">
  <h1>ファイナルサークル</h1>
- <p class="sub">v0.5 ウルトラ画質（グラボ向け）・銃16種・市街地ステージ</p>
+ <p class="sub">v0.6 ウルトラ画質に Poly Haven の写真素材・銃16種・市街地ステージ</p>
  <div class="opt"><div>ステージ<small>切り替えると読み込み直す</small></div><div class="seg" id="sSt"></div></div>
  <div class="opt"><div>ボットの数<small>多いほど重くなる</small></div><div class="seg" id="sBots"></div></div>
  <div class="opt"><div>画質<small>ウルトラはグラボ向け（切り替えると読み込み直す）</small></div><div class="seg" id="sQ"></div></div>
@@ -194,6 +194,7 @@ h1{font-family:Oswald,"Noto Sans JP",sans-serif;font-weight:700;letter-spacing:.
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/RGBELoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
@@ -267,7 +268,9 @@ function pxTex(n,fn,o){const c=document.createElement('canvas');c.width=c.height
 const cl=(v)=>v<0?0:v>255?255:v,g3=v=>[cl(v),cl(v),cl(v)];
 /* 素材ごとのテクスチャ（ほぼ白〜灰色。色はインスタンスごとの色を掛けて付ける） */
 const TL=new T.TextureLoader(),ANI=Math.min(ULTRA?16:4,ren.capabilities.getMaxAnisotropy());
-function ldTex(n,lin){const t=TL.load('tex/'+n);t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=lin?T.LinearEncoding:T.sRGBEncoding;t.anisotropy=ANI;return t;}
+/* v0.6 ウルトラ：Poly Haven（CC0）の写真テクスチャ（tex/ph/、色の平均は元のテクスチャに合わせてある）。PHK＝1枚がどれだけ大きいか（模様の大きさを元に合わせる） */
+const PHK={grass:1,dirt:1,rock:.8,sand:1,brick:.5,plaster:.5,wood:.8,concrete:.5,asphalt:.6,shingle:.6,corr:1.6,grass_n:1};
+function ldTex(n,lin){const b=n.replace(/\.(jpg|png)$/,''),ph=ULTRA&&PHK[b]!=null;const t=TL.load((ph?'tex/ph/':'tex/')+n);if(ph)t.userData.k=PHK[b];t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=lin?T.LinearEncoding:T.sRGBEncoding;t.anisotropy=ANI;return t;}
 const TX={};
 ['plaster','wood','crate','shingle','concrete','corr','stone','asphalt','paving','sandbag','soil','metal','bark','roofm','brick','grass','dirt','rock','sand','camo'].forEach(k=>TX[k]=ldTex(k+'.jpg'));
 ['grass_n','dirt_n','rock_n','water_n','corr_n','macro'].forEach(k=>TX[k]=ldTex(k+'.jpg',1));
@@ -281,6 +284,9 @@ const SKYM=new T.Sky();SKYM.scale.setScalar(1000);skyU(SKYM.material.uniforms);S
 /* 空から周りの光（映り込み）を作る：銃の金属やキャラの装備に空が映る */
 {const pm=new T.PMREMGenerator(ren),ss=new T.Scene(),s2=new T.Sky();s2.scale.setScalar(100);skyU(s2.material.uniforms);ss.add(s2);
  scene.environment=pm.fromScene(ss).texture;pm.dispose();}
+/* v0.6 ウルトラ：周りの光（映り込み）を Poly Haven の空の写真（HDRI、CC0）から作る。太陽はゲームの太陽と向きが違うので明るさを抑えてある */
+if(ULTRA&&T.RGBELoader)new T.RGBELoader().setDataType(T.UnsignedByteType).load('tex/ph/sky.hdr',t=>{const pm=new T.PMREMGenerator(ren),e=pm.fromEquirectangular(t).texture;pm.dispose();t.dispose();
+ scene.environment=e;if(typeof VM!=='undefined'&&VM.scene)VM.scene.environment=e;},undefined,e=>console.warn('HDRIなし',e));
 const SKYD=(()=>{const W=512,Hc=128,c=document.createElement('canvas');c.width=W;c.height=Hc;const x=c.getContext('2d'),im=x.createImageData(W,Hc),d=im.data;
  for(let j=0;j<Hc;j++)for(let i=0;i<W;i++){const u=i/W,v=j/Hc,k=(j*W+i)*4;
   const n=NZ.fbm(u*8,v*2.2+.3,8,5),fade=Math.min(1,v*6)*Math.min(1,(1-v)*2.4),cov=Math.max(0,(n-.5)*3.2)*fade,a=Math.min(1,cov);
@@ -306,7 +312,7 @@ function mergeG(parts){let n=0;const P=[],N=[],C=[],c=new T.Color();for(const[g0
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));return g;}
 /* 建物・小物の材質：テクスチャは世界座標で貼る（箱を伸ばしても模様が伸びない）。
    角を少し明るくして面取りしたように見せ、地面に近い所を暗くして接地感を出す（AO風） */
-function boxMat(map,o){o=o||{};const mk=map===TX.metal||map===TX.corr;const m=ULTRA?new T.MeshStandardMaterial({map,vertexColors:!!o.vc,roughness:mk?.6:.95,metalness:mk?.3:0,envMapIntensity:.32}):new T.MeshLambertMaterial({map,vertexColors:!!o.vc});const U={uSc:{value:o.sc||1},uBev:{value:o.bev==null?.07:o.bev*.5},uAO:{value:o.ao==null?1:o.ao}};
+function boxMat(map,o){o=o||{};const mk=map===TX.metal||map===TX.corr;const m=ULTRA?new T.MeshStandardMaterial({map,vertexColors:!!o.vc,roughness:mk?.6:.95,metalness:mk?.3:0,envMapIntensity:.32}):new T.MeshLambertMaterial({map,vertexColors:!!o.vc});const U={uSc:{value:(o.sc||1)*((map&&map.userData.k)||1)},uBev:{value:o.bev==null?.07:o.bev*.5},uAO:{value:o.ao==null?1:o.ao}};
  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);if(o.wind)sh.uniforms.uT=VZ.t;
   sh.vertexShader='attribute float aG;varying float vG;varying vec3 vBW,vBN,vBL,vBS,vBC;\n'+(o.wind?'uniform float uT;\n':'')+sh.vertexShader
    .replace('#include <begin_vertex>','#include <begin_vertex>\n'+(o.wind?`#ifdef USE_INSTANCING
@@ -797,7 +803,51 @@ inst(ROOFGEO,roofs,true,BM.shingle);inst(GABLEGEO,gables,true,BM.plaster);
   inst(tg,trunk,true,boxMat(TX.bark,{bev:0,sc:1.2}),320);
   const LMA=leafMat(TX.leaves),LMP=leafMat(TX.pine);
   for(const[geo,list,mat,map]of[[crown(1),crownA,LMA,TX.leaves],[crown(7),crownB,LMA,TX.leaves],[pineG,pines,LMP,TX.pine]]){for(const im of inst(geo,list,true,mat,320))im.customDepthMaterial=leafDepth(map);}
-  inst(rockG,rocks,true,boxMat(TX.rock,{bev:0,ao:.6,vc:true,sc:.35}),320);}
+  const rockFb=()=>inst(rockG,rocks,true,boxMat(TX.rock,{bev:0,ao:.6,vc:true,sc:.35}),320);
+  if(ULTRA)phProps(rocks,trunk,rockFb);else rockFb();}
+/* ---------- v0.6 ウルトラ：Poly Haven（CC0）のモデル ----------
+   岩（大岩・苔の岩の群れ）、切り株・倒木・シダ（森の中）、木箱・ドラム缶（町や基地のまわり）。
+   元は数万ポリゴンなので tools/ph_decim.py で数千に減らしてある。置く場所と当たり判定はここで決め（同期）、形は後から読み込む。
+   近くだけ描く（PHN：まとまりごとに距離で表示を切り替え） */
+const PHN=[];
+function phProps(rocks,trunk,rockFb){
+ let s=777;const r=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+ const free=(x,z,rr)=>coastD(x,z)>4&&used.every(u=>Math.hypot(u[0]-x,u[1]-z)>=u[2]+rr);
+ const L={boulder:[],rockset:[],stump:[],log:[],fern:[],crate:[],barrel:[]};
+ /* 岩：元の岩と同じ位置・大きさ（当たり判定もそのまま）。4つに1つは苔の岩の群れ */
+ rocks.forEach((e,i)=>{const k=e[3];if(i%4===3)L.rockset.push([e[0],e[1]-.25*k,e[2],k*1.7,e[6]]);else L.boulder.push([e[0],e[1]-.3*k,e[2],k*1.6,e[6]]);});
+ /* 森の中：木の根元にシダ、少し離れて切り株と倒木 */
+ trunk.forEach((e,i)=>{const[x,,z]=e;const nf=CITY_ON?1:1+(i%3);
+  for(let j=0;j<nf;j++){const a=r()*6.283,d=1+r()*2.5,fx=x+Math.cos(a)*d,fz=z+Math.sin(a)*d;if(coastD(fx,fz)<3)continue;L.fern.push([fx,H(fx,fz)-.05,fz,.9+r()*.8,r()*6.283]);}
+  if(CITY_ON)return;
+  if(i%11===0){const a=r()*6.283,d=4+r()*4,x2=x+Math.cos(a)*d,z2=z+Math.sin(a)*d,k=1+r()*.5;if(free(x2,z2,1.2)){L.stump.push([x2,H(x2,z2)-.08,z2,k,r()*6.283]);obs.push([x2-.55*k,H(x2,z2)-1,z2-.55*k,x2+.55*k,H(x2,z2)+.7*k,z2+.55*k,1]);}}
+  if(i%17===5){const a=r()*6.283,d=5+r()*5,x2=x+Math.cos(a)*d,z2=z+Math.sin(a)*d,k=1.6+r()*.5,ry=(i%2)*Math.PI/2,h=H(x2,z2);
+   const hx=ry?.45*k:1.55*k,hz=ry?1.55*k:.45*k;if(free(x2,z2,1.7*k)&&Math.abs(H(x2-hx,z2-hz)-H(x2+hx,z2+hz))<.6){L.log.push([x2,h-.12*k,z2,k,ry]);obs.push([x2-hx,h-1,z2-hz,x2+hx,h+.38*k,z2+hz,1]);}}});
+ /* 町・基地・港・工場・農場・製材所のまわりに木箱とドラム缶（隠れられる） */
+ const ZS=ZONES.filter(z=>/^(mil|factory|harbor|farm|saw|town|school|city|ruins)$/.test(z.k));
+ for(const Z of ZS){const n=Z.k==='city'?60:Z.k==='mil'||Z.k==='harbor'||Z.k==='factory'?14:7;
+  for(let c=0;c<n;c++){let x=0,z=0,ok=false;for(let t=0;t<30&&!ok;t++){const a=r()*6.283,d=(Z.r||40)*(.25+r()*.75);x=Z.x+Math.cos(a)*d;z=Z.z+Math.sin(a)*d;ok=free(x,z,2.4);}if(!ok)continue;
+   const h=H(x,z),ry=r()*6.283,m=1+(r()*3|0);
+   for(let j=0;j<m;j++){const ox=x+(j%2)*1.2-.6,oz=z+(j>>1)*1.2,hh=H(ox,oz);
+    if(c%2){const k=1.15;L.barrel.push([ox,hh,oz,k,r()*6.283]);obs.push([ox-.33*k,hh-1,oz-.33*k,ox+.33*k,hh+.87*k,oz+.33*k,1]);}
+    else{const k=1.7;L.crate.push([ox,hh,oz,k,0]);obs.push([ox-.6,hh-1,oz-.34,ox+.6,hh+1.16,oz+.34,1]);}}}}
+ /* 形を読み込んで、64m（シダは32m）ごとのまとまりで置く。fit：幅を1にそろえる（岩・シダ）か、そのままの大きさか */
+ const ld=new T.GLTFLoader(),SET={boulder:[64,520,1,1],rockset:[64,520,1,1],stump:[64,260,0,1],log:[64,260,0,1],fern:[32,75,1,0],crate:[64,220,0,1],barrel:[64,220,0,1]};
+ const one=(name)=>new Promise((res,rej)=>ld.load('models/ph/'+name+'.gltf',g=>{let m=null;g.scene.traverse(o=>{if(o.isMesh&&!m)m=o;});if(!m)return rej('mesh');
+  const geo=m.geometry;geo.computeBoundingBox();const bb=geo.boundingBox,c=bb.getCenter(new T.Vector3()),sz=bb.getSize(new T.Vector3());geo.translate(-c.x,-bb.min.y,-c.z);
+  if(SET[name][2]){const w=Math.max(sz.x,sz.z);geo.scale(1/w,1/w,1/w);}
+  const mt=m.material;mt.envMapIntensity=.45;if(name==='fern'){mt.side=T.DoubleSide;}
+  res({geo,mt});},undefined,rej));
+ const put=(name,{geo,mt})=>{const list=L[name],[TS,R,,sh]=SET[name],G=new Map();
+  for(const e of list){const k=Math.floor(e[0]/TS)*1000+Math.floor(e[2]/TS);let a=G.get(k);if(!a)G.set(k,a=[]);a.push(e);}
+  for(const sub of G.values()){const im=new T.InstancedMesh(geo,mt,sub.length),bx=new T.Box3();
+   sub.forEach((e,i)=>{tmpO.position.set(e[0],e[1],e[2]);tmpO.rotation.set(0,e[4],0);tmpO.scale.setScalar(e[3]);tmpO.updateMatrix();im.setMatrixAt(i,tmpO.matrix);bx.expandByPoint(tmpV.set(e[0],e[1],e[2]));});
+   const sp=bx.getBoundingSphere(new T.Sphere());sp.radius+=8;im.geometry=geo;im.frustumCulled=false;im.castShadow=!!sh;im.receiveShadow=true;
+   im.userData.ph={c:sp.center,r:sp.radius+R};scene.add(im);PHN.push(im);}};
+ one('boulder').then(a=>{put('boulder',a);return one('rockset').then(b=>put('rockset',b));}).catch(e=>{console.warn('岩のモデルなし',e);rockFb();});
+ for(const n of ['stump','log','fern','crate','barrel'])one(n).then(a=>put(n,a)).catch(e=>console.warn(n+'のモデルなし',e));
+ /* 近くのまとまりだけ表示（0.3秒ごと） */
+ setInterval(()=>{const p=cam.position;for(const m of PHN){const d=m.userData.ph;m.visible=Math.hypot(p.x-d.c.x,p.z-d.c.z)<d.r;}},300);}
 /* 遮蔽地点：隠れられる高さ（約1m以上）の障害物の各面の外側に点を並べる。tall=立っても隠れる */
 const covers=[],CG={};
 {const inside=(x,z,gy)=>obsAt(x,z).some(b=>b[6]&&x>b[0]-.35&&x<b[3]+.35&&z>b[2]-.35&&z<b[5]+.35&&b[4]>gy+.4);

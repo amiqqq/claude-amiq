@@ -1,5 +1,5 @@
 // オフラインでも起動できるようにゲーム本体・モデル・テクスチャ・three.js をキャッシュする
-const CACHE='finalcircle-v6';
+const CACHE='finalcircle-v7';
 const FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png',
  'models/Soldier.json','models/Soldier_lo.json','models/anims_sol.json',
  'models/gun_ar.json','models/gun_dmr.json','models/gun_sg.json','models/gun_smg.json','models/gun_sr.json',
@@ -7,6 +7,7 @@ const FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icon
  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
  'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js',
  'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js',
+ 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/RGBELoader.js',
  'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js',
  'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js',
  'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js',
