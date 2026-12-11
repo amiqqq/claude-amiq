@@ -171,10 +171,10 @@ h1{font-family:Oswald,"Noto Sans JP",sans-serif;font-weight:700;letter-spacing:.
 </style>
 <div id="menu" class="ov"><div class="card">
  <h1>ファイナルサークル</h1>
- <p class="sub">v0.4 銃16種・市街地ステージ・銃ごとの銃声</p>
+ <p class="sub">v0.5 ウルトラ画質（グラボ向け）・銃16種・市街地ステージ</p>
  <div class="opt"><div>ステージ<small>切り替えると読み込み直す</small></div><div class="seg" id="sSt"></div></div>
  <div class="opt"><div>ボットの数<small>多いほど重くなる</small></div><div class="seg" id="sBots"></div></div>
- <div class="opt"><div>画質<small>描画解像度の倍率</small></div><div class="seg" id="sQ"></div></div>
+ <div class="opt"><div>画質<small>ウルトラはグラボ向け（切り替えると読み込み直す）</small></div><div class="seg" id="sQ"></div></div>
  <div class="opt"><div>影<small>オフで描画コールがほぼ半分</small></div><div class="seg" id="sSh"></div></div>
  <div class="opt"><div>視点<small>Vキー（スマホは「視点」ボタン）で試合中も切り替え</small></div><div class="seg" id="sVw"></div></div>
  <div class="opt"><div>キャラモデル<small>仮モデルは軽さの比較用</small></div><div class="seg" id="sMd"></div></div>
@@ -195,6 +195,12 @@ h1{font-family:Oswald,"Noto Sans JP",sans-serif;font-weight:700;letter-spacing:.
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id),T=THREE;
@@ -205,11 +211,13 @@ try{Object.assign(S,JSON.parse(localStorage.getItem('finalcircle')||'{}'))}catch
 const save=()=>{try{localStorage.setItem('finalcircle',JSON.stringify(S))}catch(e){}};
 /* ステージ：island＝ノヴァ島（広い）、city＝市街地（狭く建物が密集） */
 const STG=S.stage==='city'?'city':'island',CITY_ON=STG==='city';
+/* ウルトラ画質（グラボ向け）：建物も物理ベースの材質、柔らかい4096の影、ブルームと色調補正、遠くまで描く、草と木を増やす */
+const ULTRA=S.q==='ultra';
 
 /* ---------- レンダラ・シーン ---------- */
 const cv=$('c');
 const ren=new T.WebGLRenderer({canvas:cv,antialias:!touch,powerPreference:'high-performance'});
-ren.shadowMap.enabled=true;ren.info.autoReset=false; /* FPSでは2回描くので、描画数は1フレーム分まとめて数える */ren.shadowMap.type=T.PCFShadowMap;
+ren.shadowMap.enabled=true;if(ULTRA)ren.shadowMap.type=T.PCFSoftShadowMap;ren.info.autoReset=false; /* FPSでは2回描くので、描画数は1フレーム分まとめて数える */ren.shadowMap.type=T.PCFShadowMap;
 /* v2.0 見た目：色はsRGBの16進で書き、読み込み時に線形へ直す（光の計算を線形で行い、sRGBで出力して自然な陰影にする） */
 {const sh=T.Color.prototype.setHex;T.Color.prototype.setHex=function(h){sh.call(this,h);return this.convertSRGBToLinear();};}
 ren.outputEncoding=T.sRGBEncoding;
@@ -221,9 +229,26 @@ scene.background=new T.Color(SKY);scene.fog=new T.FogExp2(SKY,.0032);
 const cam=new T.PerspectiveCamera(78,1,.1,900);
 const hemi=new T.HemisphereLight(0xc4d4e4,0x5b5544,.6);scene.add(hemi);
 const sun=new T.DirectionalLight(0xfff0dc,2.6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
-Object.assign(sun.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:5,far:260});sun.shadow.camera.updateProjectionMatrix();
+{const sr=ULTRA?95:55;Object.assign(sun.shadow.camera,{left:-sr,right:sr,top:sr,bottom:-sr,near:5,far:300});}if(ULTRA){sun.shadow.bias=-.00025;sun.shadow.normalBias=.02;sun.shadow.radius=2.5;}sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias=-.0006;scene.add(sun,sun.target);
-function resize(){ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();}
+let PP=null;
+function resize(){ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();if(PP){const pr=ren.getPixelRatio();PP.comp.setSize(innerWidth*pr,innerHeight*pr);PP.gr.uniforms.uRes.value.set(innerWidth*pr,innerHeight*pr);}}
+function initPP(){if(!ULTRA||PP||!T.EffectComposer||!T.UnrealBloomPass||!ren.capabilities.isWebGL2)return;try{
+ const rt=new T.WebGLMultisampleRenderTarget(innerWidth,innerHeight,{format:T.RGBAFormat,type:T.HalfFloatType});rt.samples=4;
+ const comp=new T.EffectComposer(ren,rt);comp.addPass(new T.RenderPass(scene,cam));
+ const bl=new T.UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.22,.45,.86);comp.addPass(bl);
+ const gr=new T.ShaderPass({uniforms:{tDiffuse:{value:null},uT:{value:0},uRes:{value:new T.Vector2(innerWidth,innerHeight)}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uT;varying vec2 vUv;
+   float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+   void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;
+    float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);            /* 彩度を少しだけ上げる */
+    c=(c-.18)*1.06+.18;c=max(c,0.);                                          /* コントラスト */
+    c*=vec3(1.02,1.,.97);                                                     /* わずかに暖かく */
+    vec2 d=vUv-.5;c*=1.-dot(d,d)*.55;                                         /* 周辺減光 */
+    c=pow(c,vec3(1./2.2));c+=(hash(vUv*1000.+uT)-.5)*.018;                    /* sRGBへ・細かい粒子 */
+    gl_FragColor=vec4(c,1.);}`});
+ comp.addPass(gr);PP={comp,bl,gr};resize();}catch(e){console.warn('後処理なし',e);PP=null;}}
 addEventListener('resize',resize);
 const GPU=(()=>{try{const gl=ren.getContext(),e=gl.getExtension('WEBGL_debug_renderer_info');return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){return '不明';}})();
 const GPU_SOFT=/swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(GPU);
@@ -241,7 +266,7 @@ function pxTex(n,fn,o){const c=document.createElement('canvas');c.width=c.height
  if(o&&o.nomip){t.generateMipmaps=false;t.minFilter=T.LinearFilter;}return t;}
 const cl=(v)=>v<0?0:v>255?255:v,g3=v=>[cl(v),cl(v),cl(v)];
 /* 素材ごとのテクスチャ（ほぼ白〜灰色。色はインスタンスごとの色を掛けて付ける） */
-const TL=new T.TextureLoader(),ANI=Math.min(4,ren.capabilities.getMaxAnisotropy());
+const TL=new T.TextureLoader(),ANI=Math.min(ULTRA?16:4,ren.capabilities.getMaxAnisotropy());
 function ldTex(n,lin){const t=TL.load('tex/'+n);t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=lin?T.LinearEncoding:T.sRGBEncoding;t.anisotropy=ANI;return t;}
 const TX={};
 ['plaster','wood','crate','shingle','concrete','corr','stone','asphalt','paving','sandbag','soil','metal','bark','roofm','brick','grass','dirt','rock','sand','camo'].forEach(k=>TX[k]=ldTex(k+'.jpg'));
@@ -281,7 +306,7 @@ function mergeG(parts){let n=0;const P=[],N=[],C=[],c=new T.Color();for(const[g0
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));return g;}
 /* 建物・小物の材質：テクスチャは世界座標で貼る（箱を伸ばしても模様が伸びない）。
    角を少し明るくして面取りしたように見せ、地面に近い所を暗くして接地感を出す（AO風） */
-function boxMat(map,o){o=o||{};const m=new T.MeshLambertMaterial({map,vertexColors:!!o.vc});const U={uSc:{value:o.sc||1},uBev:{value:o.bev==null?.07:o.bev*.5},uAO:{value:o.ao==null?1:o.ao}};
+function boxMat(map,o){o=o||{};const mk=map===TX.metal||map===TX.corr;const m=ULTRA?new T.MeshStandardMaterial({map,vertexColors:!!o.vc,roughness:mk?.6:.95,metalness:mk?.3:0,envMapIntensity:.32}):new T.MeshLambertMaterial({map,vertexColors:!!o.vc});const U={uSc:{value:o.sc||1},uBev:{value:o.bev==null?.07:o.bev*.5},uAO:{value:o.ao==null?1:o.ao}};
  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);if(o.wind)sh.uniforms.uT=VZ.t;
   sh.vertexShader='attribute float aG;varying float vG;varying vec3 vBW,vBN,vBL,vBS,vBC;\n'+(o.wind?'uniform float uT;\n':'')+sh.vertexShader
    .replace('#include <begin_vertex>','#include <begin_vertex>\n'+(o.wind?`#ifdef USE_INSTANCING
@@ -303,7 +328,7 @@ function boxMat(map,o){o=o||{};const m=new T.MeshLambertMaterial({map,vertexColo
  diffuseColor.rgb*=1.+uBev*(1.-smoothstep(0.,.09,e));
  diffuseColor.rgb*=mix(1.,.5+.5*smoothstep(-.15,1.2,vBW.y-vG),uAO);
  diffuseColor.rgb*=.94+.1*fract(sin(dot(floor(vBC.xz*1.3+vBC.y),vec2(12.9898,78.233)))*43758.5453);`);};
- m.customProgramCacheKey=()=>'box'+(o.mode||0)+(o.vc?'v':'')+(o.wind?'w':'');return m;}
+ m.customProgramCacheKey=()=>'box'+(o.mode||0)+(o.vc?'v':'')+(o.wind?'w':'')+(ULTRA?'u':'');return m;}
 const BM={};
 [['plaster',{sc:.5}],['wood',{sc:1}],['crate',{mode:1,bev:.1}],['shingle',{mode:2,sc:.5,bev:0,ao:0}],['concrete',{sc:.33}],['corr',{sc:.5}],['stone',{sc:.5}],['asphalt',{sc:.25,bev:0,ao:0}],
  ['paving',{sc:.5,bev:0,ao:0}],['sandbag',{sc:1.1}],['soil',{sc:.33,bev:0,ao:0}],['metal',{sc:.5}],['leaf',{sc:.6,bev:0}],['plain',{}],['roofm',{sc:.25,ao:0}],['trim',{bev:.1,ao:.4}],['brick',{sc:.9,bev:.06}]]
@@ -719,7 +744,7 @@ inst(ROOFGEO,roofs,true,BM.shingle);inst(GABLEGEO,gables,true,BM.plaster);
 {const trunk=[],crownA=[],crownB=[],pines=[],rocks=[];
  /* 木と岩は人が隠れられる太さ・大きさにした。v2.0：葉は丸いかたまりを重ねた形（風で揺れる）、森の一部は針葉樹 */
  for(const[x,z]of PARKT){const h=H(x,z),th=3.4+rnd(),k=1+rnd()*.4;trunk.push([x,h-.3,z,2.4,th+.3,2.4,rnd()*6.28,0x6b4a2b]);crownA.push([x,h+th*.55,z,k,k,k,rnd()*6.28,0xffffff]);obs.push([x-.55,h-1,z-.55,x+.55,h+th,z+.55,1]);}
- for(let i=0;i<(CITY_ON?70:900);i++){const s=i<420?spot(1.9,9,[0,.4,.2,.25,.15,1,.75,.3,.06,.35]):spot(1.9,9,[0,0,0,0,0,1,.45,0,0,0]);if(!s)continue;const[x,z]=s,h=H(x,z),th=3+rnd()*1.6,k=1.15+rnd()*.6,ry=rnd()*6.28,lc=[0x5fb83e,0x78c447,0x4aa63c][i%3];
+ for(let i=0;i<(CITY_ON?70:ULTRA?1300:900);i++){const s=i<(ULTRA?600:420)?spot(1.9,9,[0,.4,.2,.25,.15,1,.75,.3,.06,.35]):spot(1.9,9,[0,0,0,0,0,1,.45,0,0,0]);if(!s)continue;const[x,z]=s,h=H(x,z),th=3+rnd()*1.6,k=1.15+rnd()*.6,ry=rnd()*6.28,lc=[0x5fb83e,0x78c447,0x4aa63c][i%3];
   const pine=(i>=420&&i%3===0)||(regAt(x,z)===6&&i%2===0);trunk.push([x,h-.3,z,2.6,th+.3+(pine?1.2:0),2.6,ry,0x7a5233]);
   if(pine)pines.push([x,h+th*.45,z,k*1.05,k*1.15,k*1.05,ry,[0x3f8f4a,0x4b9a50,0x357f42][i%3]]);else(i%2?crownA:crownB).push([x,h+th*.55,z,k,k,k,ry,lc]);
   obs.push([x-.62,h-1,z-.62,x+.62,h+th,z+.62,1],[x-1.7*k,h+th*.62,z-1.7*k,x+1.7*k,h+th*.62+3.9*k,z+1.7*k,0]);}
@@ -812,13 +837,13 @@ const GRS=(()=>{const parts=[];for(let k=0;k<5;k++){const a=k*2.4+.3,r=k?.16:0,x
  {const L=parts.length;for(let i=0;i<L;i+=9)parts.push(parts[i+3],parts[i+4],parts[i+5],parts[i],parts[i+1],parts[i+2],parts[i+6],parts[i+7],parts[i+8]);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(parts,3));const n=[],c=[];for(let i=0;i<parts.length/3;i++){n.push(0,1,0);const t=parts[i*3+1]>.1?1:0;c.push(.4+.45*t,.45+.45*t,.36+.32*t);}
  g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));
- const N=6000,m=new T.MeshLambertMaterial({vertexColors:true});
+ const N=ULTRA?14000:6000,m=new T.MeshLambertMaterial({vertexColors:true});
  m.onBeforeCompile=sh=>{sh.uniforms.uT=VZ.t;sh.vertexShader='uniform float uT;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  {vec3 ip=instanceMatrix[3].xyz;float w=position.y*position.y*1.4;transformed.x+=(sin(uT*2.1+ip.x*.35+ip.z*.2)+.4)*w*.35;transformed.z+=cos(uT*1.7+ip.z*.3)*w*.2;}`);};
  const im=new T.InstancedMesh(g,m,N);im.instanceColor=new T.InstancedBufferAttribute(new Float32Array(N*3).fill(1),3);im.count=0;im.frustumCulled=false;im.receiveShadow=true;scene.add(im);return{im,N,cx:1e9,cz:1e9,max:0};})();
 const GRC=[0x45542a,0x4c582c,0x48562a,0x525a30,0x45542a,0x3c4a24,0x4a522e,0x46542a,0x4c5432,0x505a2e];
-function grassUpd(){const on=state==='play'&&P&&S.q!=='low';GRS.im.visible=on;if(!on)return;GRS.max=S.q==='high'?6000:3200;
- const px=P.pos.x,pz=P.pos.z;if(Math.hypot(px-GRS.cx,pz-GRS.cz)<7)return;GRS.cx=px;GRS.cz=pz;const R=S.q==='high'?32:27,st=S.q==='high'?.9:1.05,im=GRS.im;let n=0;
+function grassUpd(){const on=state==='play'&&P&&S.q!=='low';GRS.im.visible=on;if(!on)return;GRS.max=ULTRA?14000:S.q==='high'?6000:3200;
+ const px=P.pos.x,pz=P.pos.z;if(Math.hypot(px-GRS.cx,pz-GRS.cz)<7)return;GRS.cx=px;GRS.cz=pz;const R=ULTRA?42:S.q==='high'?32:27,st=ULTRA?.72:S.q==='high'?.9:1.05,im=GRS.im;let n=0;
  const x0=Math.floor((px-R)/st),x1=Math.ceil((px+R)/st),z0=Math.floor((pz-R)/st),z1=Math.ceil((pz+R)/st);
  for(let j=z0;j<=z1&&n<GRS.max;j++)for(let i=x0;i<=x1&&n<GRS.max;i++){const hsh=Math.sin(i*127.1+j*311.7)*43758.5453,f=hsh-Math.floor(hsh),f2=(f*7.13)%1,x=(i+f)*st,z=(j+f2)*st,d=Math.hypot(x-px,z-pz);if(d>R)continue;
   if(NZ.fbm(x*.06,z*.06,1e4,2)<.38+f*.12)continue;const oi=Math.floor(x-MB.x0),oj=Math.floor(z-MB.z0);if(oi<0||oj<0||oi>=OW||oj>=OH||OCC[oj*OW+oi])continue;
@@ -1377,10 +1402,10 @@ function animMan(a,dt){const man=a.man,g=man.g;
   if(!man.dead){man.dead=true;man.piv.visible=false;man.mixer.stopAllAction();const d=man.mixer.clipAction(A.clips.Death);d.setLoop(T.LoopOnce,1);d.clampWhenFinished=true;d.reset().play();}
   if(g.visible)man.mixer.update(dt);return;}
  const cd=Math.hypot(a.pos.x-cam.position.x,a.pos.z-cam.position.z);
- if(!a.isP){g.visible=cd<230;
+ if(!a.isP){g.visible=cd<(ULTRA?420:230);
   /* 画面の外（後ろ）にいるボットは描かない。影が届く近く（25m以内）は描く */
   if(g.visible&&cd>25){const fl=Math.hypot(fv.x,fv.z)||1;if(((a.pos.x-cam.position.x)*fv.x+(a.pos.z-cam.position.z)*fv.z)/(cd*fl)<.3)g.visible=false;}}
- if(man.los&&man.los.length){const lod=!a.isP&&cd>40;if(lod!==man.lod){man.lod=lod;man.hi.forEach(o=>o.visible=!lod);man.los.forEach(o=>o.visible=lod);}}
+ if(man.los&&man.los.length){const lod=!a.isP&&cd>(ULTRA?110:40);if(lod!==man.lod){man.lod=lod;man.hi.forEach(o=>o.visible=!lod);man.los.forEach(o=>o.visible=lod);}}
  g.rotation.set(0,a.yaw,0);a.kick=Math.max(0,(a.kick||0)-dt*8);
  if(a.flashT>0||a.flashOn){a.flashT=Math.max(0,(a.flashT||0)-dt);const k=a.flashT/.12;if(man.bm&&man.bm.emissive){man.bm.emissive.setRGB(k*.32,k*.06,k*.04);}a.flashOn=a.flashT>0;}
  if(man.box){const m=Math.min(1,a.mv);a.ph+=dt*m*11;const sw=Math.sin(a.ph)*.7*m;man.lL.rotation.x=sw;man.lR.rotation.x=-sw;return;}
@@ -1609,11 +1634,11 @@ function hudUpd(dt){const W=curW(),ws=curS();
 /* ---------- 進行 ---------- */
 /* 解像度の自動調整：FPSが落ちたら下げ、余裕が続けば画質の上限まで戻す（中・高画質のみ） */
 const DR={max:.85,min:.6,cur:.85,low:0,ok:0};
-function applyQuality(){const pr={low:.6,mid:.85,high:Math.min(devicePixelRatio||1,1.75)}[S.q]||.85;DR.max=pr;DR.min=Math.min(pr,.6);DR.cur=pr;DR.low=DR.ok=0;ren.setPixelRatio(pr);resize();
- cam.far=S.q==='low'?340:560;scene.fog.density=S.q==='low'?.0052:.0032;
-  {const ms=S.q==='high'?2048:1024;if(sun.shadow.mapSize.x!==ms){sun.shadow.mapSize.set(ms,ms);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}}cam.updateProjectionMatrix();
+function applyQuality(){const pr={low:.6,mid:.85,high:Math.min(devicePixelRatio||1,1.75),ultra:Math.min(devicePixelRatio||1,2)}[S.q]||.85;DR.max=pr;DR.min=ULTRA?Math.min(pr,.85):Math.min(pr,.6);DR.cur=pr;DR.low=DR.ok=0;ren.setPixelRatio(pr);resize();
+ cam.far=S.q==='low'?340:ULTRA?1100:560;scene.fog.density=S.q==='low'?.0052:ULTRA?.0021:.0032;
+  {const ms=ULTRA?4096:S.q==='high'?2048:1024;if(sun.shadow.mapSize.x!==ms){sun.shadow.mapSize.set(ms,ms);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}}cam.updateProjectionMatrix();
  const on=!!S.sh;if(ren.shadowMap.enabled!==on){ren.shadowMap.enabled=on;sun.castShadow=on;scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true);});}}
-function startGame(){applyQuality();initAudio();for(const g of GRN){scene.remove(g.m);grPool.push(g.m);}GRN.length=0;
+function startGame(){applyQuality();initPP();initAudio();for(const g of GRN){scene.remove(g.m);grPool.push(g.m);}GRN.length=0;
  actors.forEach(a=>freeMan(a.man));actors=[];pks=[];
  const sp=freeSpot(14);P=mkActor(true,sp[0],sp[1],0x5f6046,'あなた');P.w=WD.map(()=>({mag:0,res:0}));P.cur=-1;setGun(P.man,null);P.fcd=0;P.relT=0;P.bloom=0;P.id=0;P.crouch=false;P.crouchK=0;P.slideT=0;P.inv=[0,0,0];P.gren=1;P.cook=null;P.shake=0;P.heal=null;P.healV=null;P.sliding=false;$('bCrouch').classList.remove('on');
  P.yaw=Math.atan2(sp[0],sp[1]);actors.push(P);
@@ -1643,7 +1668,7 @@ const segSet={};
 function seg(id,opts,key){const e=$(id);e.innerHTML=opts.map(o=>`<button data-v="${o[0]}">${o[1]}</button>`).join('');
  const set=()=>e.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[key])===b.dataset.v));segSet[key]=set;
  e.onclick=ev=>{const b=ev.target.closest('button');if(!b)return;S[key]=isNaN(+b.dataset.v)?b.dataset.v:+b.dataset.v;set();save();};set();}
-seg('sBots',[[5,'5'],[10,'10'],[15,'15'],[25,'25'],[40,'40']],'bots');seg('sQ',[['low','低'],['mid','中'],['high','高']],'q');seg('sSh',[[1,'あり'],[0,'なし']],'sh');
+seg('sBots',[[5,'5'],[10,'10'],[15,'15'],[25,'25'],[40,'40']],'bots');seg('sQ',[['low','低'],['mid','中'],['high','高'],['ultra','ウルトラ']],'q');$('sQ').addEventListener('click',()=>{if((S.q==='ultra')!==ULTRA){$('ld').textContent='画質を切り替えて読み込み直しています…';setTimeout(()=>location.reload(),50);}});seg('sSh',[[1,'あり'],[0,'なし']],'sh');
 seg('sSt',[['island','ノヴァ島（広い）'],['city','市街地（狭い・密集）']],'stage');$('sSt').addEventListener('click',()=>{if((S.stage==='city'?'city':'island')!==STG){$('ld').textContent='ステージを読み込み直しています…';setTimeout(()=>location.reload(),50);}});
 seg('sMd',[[1,'Vanguard'],[0,'仮モデル']],'md');seg('sVw',[['tps','三人称'],['fps','一人称']],'view');$('bView').classList.toggle('on',S.view==='fps');
 /* 性能表示（左上の計測パネル）は普段は隠し、メニューか一時停止画面のボタンで出す */
@@ -1677,7 +1702,7 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
  SKYD.position.copy(cam.position);SKYD.scale.setScalar(cam.far*.9);SKYD.material.uniforms.tm.value=now*.0000012;VZ.tick(now*.001);grassUpd();VZ.water.offset.set(now*.000006,now*.000004);
  /* 解像度の切り替えは描く直前に行う（描いた後に切り替えると、そのフレームが黒く映ってちらつく） */
  if(DR.pend){DR.pend=false;ren.setPixelRatio(DR.cur);resize();}
- const t1=performance.now();ren.info.reset();ren.render(scene,cam);
+ const t1=performance.now();ren.info.reset();if(PP&&state!=='menu'){PP.gr.uniforms.uT.value=now%1000;PP.comp.render();}else ren.render(scene,cam);
   if(VM.on&&(state==='play'||state==='pause')){ren.autoClear=false;ren.clearDepth();ren.render(VM.scene,VM.cam);ren.autoClear=true;}
   perf(now,t1-t0,performance.now()-t1);}
 window.__SL={rayTest:n=>{let bad=0;for(let k=0;k<n;k++){const o=[-400+Math.random()*800,2+Math.random()*10,-400+Math.random()*800];let d=[Math.random()-.5,(Math.random()-.5)*.3,Math.random()-.5];const l=Math.hypot(...d);d=d.map(v=>v/l);const L=20+Math.random()*300;let b1=L;for(const b of obs){const t=slab(o,d,b,b1);if(t>=0&&t<b1)b1=t;}const b2=rayObs(o,d,L);if(Math.abs(b1-b2)>1e-6)bad++;}return bad;},obsN:()=>obs.length,stormM,SKYD,smM,spM,spawnG,grenUpd,GRN,give:t=>give(t,WD[t].mag,WD[t].res),S,cam,VM,A,ren,scene,DR,hurtP:(b)=>{hurt(P,10,b,false)},st:()=>st,houses:()=>houses,H,hitFx,tv:()=>{const out=[];for(let i=0;i<TN;i++)if(tOn[i]){const q=i*12;out.push([tPos[q],tPos[q+1],tPos[q+2],tPos[q+9],tPos[q+10],tPos[q+11],tCol[i*16+15],tAge[i],tDur[i]].map(v=>+v.toFixed(2)));}return [out.slice(0,3),cam.position.toArray().map(v=>+v.toFixed(1))];},tr:tracer,tdbg:()=>{let n=0,mx=0;for(let i=0;i<TN;i++){if(tOn[i])n++;for(let k=3;k<16;k+=4)mx=Math.max(mx,tCol[i*16+k]);}return [n,mx,trM.visible,tg.index.count];},fg:()=>fg,covers,useHeal,get P(){return P},get actors(){return actors},startGame,A,cam,setGun,WD,switchW};
