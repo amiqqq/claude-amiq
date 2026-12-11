@@ -5,6 +5,10 @@ PUBG風のリアル寄りバトロワFPS/TPS（Three.js r128）。ストーム�
 - PC：キーボード＋マウス（**V で一人称／三人称の切り替え**）／ スマホ：タッチ操作（「視点」ボタン）
 - スマホでホーム画面に追加すると、アイコンから全画面で起動できる（PWA）
 
+## v0.7
+- ウルトラ画質の銃を Sketchfab のテクスチャ付きモデルに差し替え（11丁＋色違い3種。読めないときは今までの銃）
+- tools/sf_gun.py で「1つの形・1つの材質、銃口が−Z・上が+Y・長さ1」にそろえ、テクスチャは色・法線1K、金属・粗さ512に縮めた（models/sf/）
+
 ## v0.6
 - ウルトラ画質で Poly Haven（CC0）の写真素材を使う
   - テクスチャ：草地・土・岩・砂・れんが・漆喰・木の板・コンクリート・アスファルト・屋根瓦・波板（tex/ph/、色の平均は元のテクスチャに合わせ、凹凸の陰影を焼き込み済み）
@@ -41,3 +45,19 @@ PUBG風のリアル寄りバトロワFPS/TPS（Three.js r128）。ストーム�
 - 空：three.js の Sky（MIT）
 - テクスチャ・建物・小物・木・草・腕・アイコン：コードで生成（tools/）
 - ウルトラ画質のテクスチャ・空の写真・岩などのモデル：Poly Haven（CC0、tools/ph_tex.py・tools/ph_decim.py で変換）
+
+## 銃のモデル（ウルトラ画質、CC BY 4.0）
+いずれも Sketchfab で CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）で公開されているモデル。向き・大きさ・テクスチャの解像度を変えて使っている。
+| ゲームでの銃 | モデル | 作者 |
+|---|---|---|
+| アサルトライフル | AKM \| Free Lowpoly | dan741vlasov |
+| ショットガン（ダブルバレル・セミオートは色違い） | Remington 870 Shotgun | milinam2002 |
+| スナイパー（対物ライフルは大きさ違い） | Hunting Rifle | Tnkii |
+| サブマシンガン | HK MP5 (9mm submachine gun) | so_O |
+| マークスマンライフル | SVD (Dragunov) *Updated* | WillyG99 |
+| ハンドガン | Beretta Px4 Storm Sub-Compact | dan741vlasov |
+| バトルライフル | M16 Assault Rifle | jeandiz |
+| 軽機関銃 | M249 Machine Gun | Buce |
+| ボルトアクション | Kar98k (Mauser Karabiner 98k) | rivetech |
+| リボルバー | Revolver .357 Magnum | Artem.Goyko |
+| カービン | OC-14 GROZA \| Free lowpoly | dan741vlasov |
