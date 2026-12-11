@@ -1,5 +1,5 @@
 // オフラインでも起動できるようにゲーム本体・モデル・テクスチャ・three.js をキャッシュする
-const CACHE='finalcircle-v8';
+const CACHE='finalcircle-v9';
 const FILES=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png',
  'models/Soldier.json','models/Soldier_lo.json','models/anims_sol.json',
  'models/gun_ar.json','models/gun_dmr.json','models/gun_sg.json','models/gun_smg.json','models/gun_sr.json',

@@ -8,6 +8,7 @@ PUBG風のリアル寄りバトロワFPS/TPS（Three.js r128）。ストーム�
 ## v0.7
 - ウルトラ画質の銃を Sketchfab のテクスチャ付きモデルに差し替え（11丁＋色違い3種。読めないときは今までの銃）
 - tools/sf_gun.py で「1つの形・1つの材質、銃口が−Z・上が+Y・長さ1」にそろえ、テクスチャは色・法線1K、金属・粗さ512に縮めた（models/sf/）
+- ウルトラ画質のキャラを Mixamo「Swat Guy」に（models/mx/）。FBX は tools/fbx2glb.html（ブラウザ内で変換）→ tools/mx_rebind.py で Vanguard と同じ骨の向きに付け直したので、今のアニメーションと銃の構えがそのまま使える。約1.3万三角形＋遠く用3千、テクスチャは2枚を1枚にまとめた
 
 ## v0.6
 - ウルトラ画質で Poly Haven（CC0）の写真素材を使う
@@ -40,7 +41,7 @@ PUBG風のリアル寄りバトロワFPS/TPS（Three.js r128）。ストーム�
 - 銃：金属と樹脂の物理ベース材質。FPSでは腕（迷彩の袖と手袋）と一緒に画面の手前に描く
 
 ## 素材
-- キャラ：Mixamo「Vanguard」（three.js サンプル同梱の Soldier.glb）／アニメ：Mixamo ライフル系7種（Mixamo 利用規約）
+- キャラ：Mixamo「Vanguard」（three.js サンプル同梱の Soldier.glb）、ウルトラは Mixamo「Swat Guy」／アニメ：Mixamo ライフル系7種（Mixamo 利用規約）
 - 銃：Quaternius「Ultimate Gun Pack」（CC0）
 - 空：three.js の Sky（MIT）
 - テクスチャ・建物・小物・木・草・腕・アイコン：コードで生成（tools/）
