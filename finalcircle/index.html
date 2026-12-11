@@ -270,7 +270,7 @@ const cl=(v)=>v<0?0:v>255?255:v,g3=v=>[cl(v),cl(v),cl(v)];
 const TL=new T.TextureLoader(),ANI=Math.min(ULTRA?16:4,ren.capabilities.getMaxAnisotropy());
 /* v0.6 ウルトラ：Poly Haven（CC0）の写真テクスチャ（tex/ph/、色の平均は元のテクスチャに合わせてある）。PHK＝1枚がどれだけ大きいか（模様の大きさを元に合わせる） */
 const PHK={grass:1,dirt:1,rock:.8,sand:1,brick:.5,plaster:.5,wood:.8,concrete:.5,asphalt:.6,shingle:.6,corr:1.6,grass_n:1};
-function ldTex(n,lin){const b=n.replace(/\.(jpg|png)$/,''),ph=ULTRA&&PHK[b]!=null;const t=TL.load((ph?'tex/ph/':'tex/')+n);if(ph)t.userData.k=PHK[b];t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=lin?T.LinearEncoding:T.sRGBEncoding;t.anisotropy=ANI;return t;}
+function ldTex(n,lin){const b=n.replace(/\.(jpg|png)$/,''),ph=ULTRA&&PHK[b]!=null;const t=TL.load((ph?'tex/ph/':'tex/')+n);if(ph)t.phK=PHK[b];t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=lin?T.LinearEncoding:T.sRGBEncoding;t.anisotropy=ANI;return t;}
 const TX={};
 ['plaster','wood','crate','shingle','concrete','corr','stone','asphalt','paving','sandbag','soil','metal','bark','roofm','brick','grass','dirt','rock','sand','camo'].forEach(k=>TX[k]=ldTex(k+'.jpg'));
 ['grass_n','dirt_n','rock_n','water_n','corr_n','macro'].forEach(k=>TX[k]=ldTex(k+'.jpg',1));
@@ -312,7 +312,7 @@ function mergeG(parts){let n=0;const P=[],N=[],C=[],c=new T.Color();for(const[g0
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));return g;}
 /* 建物・小物の材質：テクスチャは世界座標で貼る（箱を伸ばしても模様が伸びない）。
    角を少し明るくして面取りしたように見せ、地面に近い所を暗くして接地感を出す（AO風） */
-function boxMat(map,o){o=o||{};const mk=map===TX.metal||map===TX.corr;const m=ULTRA?new T.MeshStandardMaterial({map,vertexColors:!!o.vc,roughness:mk?.6:.95,metalness:mk?.3:0,envMapIntensity:.32}):new T.MeshLambertMaterial({map,vertexColors:!!o.vc});const U={uSc:{value:(o.sc||1)*((map&&map.userData.k)||1)},uBev:{value:o.bev==null?.07:o.bev*.5},uAO:{value:o.ao==null?1:o.ao}};
+function boxMat(map,o){o=o||{};const mk=map===TX.metal||map===TX.corr;const m=ULTRA?new T.MeshStandardMaterial({map,vertexColors:!!o.vc,roughness:mk?.6:.95,metalness:mk?.3:0,envMapIntensity:.32}):new T.MeshLambertMaterial({map,vertexColors:!!o.vc});const U={uSc:{value:(o.sc||1)*((map&&map.phK)||1)},uBev:{value:o.bev==null?.07:o.bev*.5},uAO:{value:o.ao==null?1:o.ao}};
  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);if(o.wind)sh.uniforms.uT=VZ.t;
   sh.vertexShader='attribute float aG;varying float vG;varying vec3 vBW,vBN,vBL,vBS,vBC;\n'+(o.wind?'uniform float uT;\n':'')+sh.vertexShader
    .replace('#include <begin_vertex>','#include <begin_vertex>\n'+(o.wind?`#ifdef USE_INSTANCING
