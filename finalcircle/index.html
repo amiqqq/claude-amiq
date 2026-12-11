@@ -1757,6 +1757,8 @@ function perf(now,u,r){pf.n++;pf.up+=u;pf.rd+=r;pf.an+=animN;const inf=ren.info.
  pf.n=0;pf.up=0;pf.rd=0;pf.an=0;pf.t=now;}
 
 let last=performance.now();
+/* 確認用：URLに #dbg を付けたときだけ中身を外から触れる（見た目の調整用） */
+if(/dbg/.test(location.hash))window.FC={T,scene,cam,ren,P,hemi,sun,H,get PP(){return PP;},ZONES};
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;frameN++;animN=0;const t0=performance.now();
  if(state==='play'){gT+=dt;sndT-=dt;const k=(scoped?.28:adsT>.5?.6:1);
   P.yaw-=(mdx*.0022+tdx*.0055)*k;P.pitch=clamp(P.pitch-(mdy*.0022+tdy*.0055)*k,-1.35,1.25);
